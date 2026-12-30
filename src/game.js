@@ -17,6 +17,7 @@ import { Flourish } from './flourish.js';
 import { LOOKS } from './icons.js';
 import { SCENES, accent } from './traits.js';
 import { gateGlims } from './wardrobe.js';
+import { FOOD, GIFTS, ORDER, Patches, Twin } from './belly.js';
 import { FLAVOURS, BLENDS, RANKS, MOVES } from './moves.js';
 
 const { clamp, damp, lerp } = THREE.MathUtils;
@@ -64,7 +65,7 @@ export const BOONS = [
   { id: 'shell', grows: 'Paper charms now circle the traveller', name: 'Warded cloak', text: 'The traveller takes 25% less harm', max: 2, take: (s) => { s.ward *= 0.75; } },
 ];
 
-const fresh = () => ({ hp: 100, max: 100, damage: 1, speed: 1, dashWait: 0.75, gale: false, leech: 0, ward: 1, gullet: 1, uses: 1, shades: 2, shelterFor: 5, shelterWait: 16, shelterHeal: 0, fire: 1, fade: 1, taken: {}, eaten: { shadow: 0, ember: 0, stone: 0, tide: 0 }, form: 0, formOpen: false });
+const fresh = () => ({ hp: 100, max: 100, damage: 1, speed: 1, dashWait: 0.75, gale: false, leech: 0, ward: 1, gullet: 1, uses: 1, shades: 2, shelterFor: 5, shelterWait: 16, shelterHeal: 0, fire: 1, fade: 1, taken: {}, eaten: { shadow: 0, ember: 0, stone: 0, tide: 0 }, form: 0, formOpen: false, gut: {} });
 
 // The traveller's shelter: time left, time until the next, until it can be fed again, what it was fed, and blows it can still answer
 const NO_GUARD = () => ({ t: 0, wait: 0, meal: 0, f: null, left: 0 });
@@ -74,7 +75,7 @@ export class Game {
   constructor({ scene, hero, traveller, world, finish, ui, sound }) {
     Object.assign(this, { scene, hero, traveller, world, finish, ui, sound });
     this.bursts = new Bursts(scene); this.strokes = new Strokes(scene); this.flourish = new Flourish(scene);
-    this.shield = new Shelter(scene); this.guard = NO_GUARD(); this.finale = new Finale(this, calm); this.intro = new Intro(this, calm); this.leap = 0; this.fine = 0; this.streak = new Streak(this);
+    this.shield = new Shelter(scene); this.patches = new Patches(scene); this.twin = new Twin(scene, hero.slime); this.fed = {}; this.guard = NO_GUARD(); this.finale = new Finale(this, calm); this.intro = new Intro(this, calm); this.leap = 0; this.fine = 0; this.streak = new Streak(this);
     this.spirits = []; this.orbs = []; this.gales = []; this.index = 0; this.road = world.level; this.tide = new Tide(this); this.stun = 0;
     this.tries = 0; this.phase = 'title'; this.stage = 0; this.stats = fresh();
     this.life = { hp: 100, max: 100 };
@@ -104,10 +105,10 @@ export class Game {
     this.stun = 0.5; this.safe = 0.35; this.fight.cancel(); this.knock = { x: (dx / d) * 6, z: (dz / d) * 6 }; this.flow *= 0.8; this.shake = Math.max(this.shake, 0.2); this.splash(p.x, p.z, 24); this.cry('ouch', { chance: 0.7, rate: 1.25 }); this.ui.move('Swept away', 'Jump the next wave', '#c9f4ff');
   }
   // Back to the opening picture
-  leave() { this.finale.end(); this.clear(); this.boss = null; this.hero.become(false); this.reset(); this.settle(); this.stage = 0; this.stats = fresh(); this.dress(); this.tide.k = 0; const s = this.road.sky[0]; this.sky = [...s[0], ...s[1], s[2]]; if (this.world.bell) this.world.bell.visible = false; STANDS.forEach((_, i) => this.lamp(i, false)); this.shots.clear(); this.phase = 'title'; this.ui.hush(); }
+  leave() { this.finale.end(); this.clear(); this.boss = null; this.hero.become(false); this.reset(); this.settle(); this.stage = 0; this.stats = fresh(); this.digest(); this.dress(); this.tide.k = 0; const s = this.road.sky[0]; this.sky = [...s[0], ...s[1], s[2]]; if (this.world.bell) this.world.bell.visible = false; STANDS.forEach((_, i) => this.lamp(i, false)); this.shots.clear(); this.phase = 'title'; this.ui.hush(); }
 
   reset() {
-    this.echo.stop(); this.intro.end(); this.news = null; this.sound.calmDown(); this.warned = false; this.shield.forget();
+    this.echo.stop(); this.intro.end(); this.news = null; this.sound.calmDown(); this.warned = false; this.shield.forget(); this.patches.clear(); this.twin.end(); this.fed = {}; this.skin = false;
     this.flow = 0; this.flowHold = 0; this.rank = -1; this.recent = []; this.finishes = []; this.slots = []; this.counter = 0; this.slow = { t: 0, k: 1 }; this.cine = null; this.charge = null; this.hero.hold(null); this.guard = NO_GUARD(); this.team = 4; this.later = []; this.rings = []; this.lastAsk = 0; this.impact = 0; this.sinceImpact = 9; this.lines = 0; this.ink = 0; this.stun = 0; this.tide.reset(); this.streak.reset();
     this.theatre.stop(); this.hero.slime.taste([]); if (this.fight) { this.fight.cancel(); this.fight.last = null; this.fight.chain = []; }
   }
@@ -116,7 +117,7 @@ export class Game {
     this.stage = 0; this.stats = fresh(); this.life = { hp: 100, max: 100 }; this.time = 0; this.banished = 0; this.tries = 0; this.earned = 0; this.grade = null; this.settle();
     STANDS.forEach((_, i) => this.lamp(i, false));
     if (this.world.bell) this.world.bell.visible = false;
-    this.dress();
+    this.stats.gut = {}; this.digest(); this.dress();
     if (this.index > 0) this.gift(); else if (this.trained) this.walk(); else this.train();
   }
   // A later road starts with one thing you had grown on the last. Without a record of that, any three will do
@@ -169,7 +170,7 @@ export class Game {
     const z = STANDS[this.stage] + 7;
     this.traveller.standOn(pathX(z), z); this.hero.standOn(pathX(z + 1.6) + 0.9, z + 1.6);
     this.downFor = 0; this.hero.become(false); this.reset(); this.boss = null;
-    this.walk(); this.ambush = null;
+    this.digest(); this.walk(); this.ambush = null;
     this.ui.title(`Gate ${this.stage + 1} again`, this.tries < 5 ? 'The spirits hit a little softer this time' : '');
   }
   clear() {
@@ -179,7 +180,7 @@ export class Game {
     this.ui.boss(null);
   }
   stand() {
-    this.tally = { hits: 0, harm: 0, best: 0, t: this.time, eaten: this.banished }; this.phase = 'ward'; this.pulse = -1; this.pulseFor = 0; this.lull = 2.8; this.warned = false; this.tide.start(); this.intro.ready(this.road.waves[this.stage]);
+    this.tally = { hits: 0, harm: 0, best: 0, t: this.time, eaten: this.banished }; this.phase = 'ward'; this.pulse = -1; this.pulseFor = 0; this.lull = 2.8; this.warned = false; this.skin = !!this.stats.gut.skin; this.tide.start(); this.intro.ready(this.road.waves[this.stage]);
     this.sound.bell(this.stage === 4 ? 110 : 147);
     this.ui.title(this.stage === 4 ? 'The last gate' : `Gate ${this.stage + 1}`, this.heat ? 'They have heard of you. More are coming' : 'Hold them off while he prays');
     this.ui.goal('Protect the traveller');
@@ -191,7 +192,7 @@ export class Game {
     this.grade = { marks, name: ['Held', 'Held', 'Well held', 'Well held', 'Splendid', 'Splendid', 'Flawless'][marks], more: marks >= 4, text: `${y.hits ? `Hit ${y.hits === 1 ? 'once' : `${y.hits} times`}` : 'Never hit'}, the traveller lost ${Math.round(y.harm)} health, best Flow: ${y.best < 0 ? 'none' : RANKS[y.best]}` };
     this.tries = 0; if (marks >= 4) this.fine++; const glims = this.purse?.earn(gateGlims(this.stage, marks, this.banished + this.spirits.filter((q) => q.state === 'daze' && !q.def.boss).length - y.eaten)) ?? 0; for (const q of this.spirits) if (q.state === 'daze') q.keepAlive = true; // the fallen wait for you, and count as eaten already
     this.earned += glims;
-    this.phase = 'open'; this.wait = 4.2; this.tide.stop();
+    this.phase = 'open'; this.wait = 4.2; this.tide.stop(); this.bank(); this.patches.clear();
     this.lamp(this.stage, true);
     this.sound.bell(294);
     this.orbs.forEach((o) => o.remove()); this.guard.t = 0; // the shelter opens before the lantern heals him, so it does not look like its doing
@@ -297,7 +298,8 @@ export class Game {
     if (this.phase === 'lost') return;
     this.phase = 'lost';
     this.sound.bell(82);
-    this.ui.end('Oh no!', `He fell at gate ${this.stage + 1} of 5`, 'Press Q to shelter him when they turn on him.', 'Try again');
+    this.ui.hush(); const { stage } = this; // a moment to see him go down before the window covers it
+    this.ui.after(1100, () => { if (this.phase === 'lost') this.ui.end('Oh no!', `The traveller fell at gate ${stage + 1}`, 'Watch his bar at the top. Press Q to shelter him.', 'Try again'); });
   }
   win() {
     this.finishFeast(); this.phase = 'won'; for (const q of this.spirits) q.remove(); // nobody left over may stand in the ending
@@ -312,12 +314,12 @@ export class Game {
   /* ------------------------------------------------------ flow and flavour */
 
   level(f) { const n = this.stats.eaten[f]; return n < 1 ? 0 : n < 6 ? 1 : n < 16 ? 2 : 3; }
-  dress() { this.hero.wear({ wisp: this.level('shadow'), caster: this.level('ember'), brute: this.level('stone') }); this.hero.slime.size = 1 + 0.06 * this.stage; this.hero.traits.set(this.stats.taken); }
+  dress() { this.hero.wear({ wisp: this.level('shadow'), caster: this.level('ember'), brute: this.level('stone') }); this.hero.slime.size = (1 + 0.06 * this.stage) * (1 + 0.25 * this.hero.slime.full); this.hero.traits.set(this.stats.taken); }
   // Flow rises with variety: the same move again and again earns next to nothing
   gain(amount, what) {
     const times = this.recent.filter((r) => r === what).length;
     this.recent.push(what); if (this.recent.length > 7) this.recent.shift();
-    const got = 0.62 * amount * [1, 0.6, 0.3, 0.12][Math.min(3, times)];
+    const got = 0.62 * (1 + (this.stats.gut.flow ?? 0)) * amount * [1, 0.6, 0.3, 0.12][Math.min(3, times)];
     this.flow = Math.min(100, this.flow + got); this.flowHold = 2;
     if (this.stats.formOpen && !this.hero.human) this.stats.form = Math.min(100, this.stats.form + got * 0.36);
   }
@@ -460,7 +462,10 @@ export class Game {
     this.sound.music.strike(m, i, landed, human);
     if (i === 0) this.note(m.as ?? m.id);
     if (m.end && landed) { const c = slots.length ? FLAVOURS[slots.at(-1).f] : null; if (i === 0) { this.flourish.bloom(centre, (m.ring ?? 2.4) + 0.8, c?.colour ?? (human ? '#3f8fc4' : '#e8643a'), c?.pale ?? '#ffe9b0'); this.sound.bloom(); } }
-    if (m.end && i === 0) this.finisher(m, centre, h, slots, power);
+    if (m.end && i === 0) { this.finisher(m, centre, h, slots, power); this.gutFinish(centre, landed); }
+    if (landed && i === 0 && st.gut.echo && (m.as ?? m.id) === 'slip') { const s = this.target, q = s ? s.position.clone() : p.clone(), a = h + 2.3; this.later.push({ t: 0.16, fn: () => { // the shade comes in from the other side
+      const from = new THREE.Vector3(q.x - Math.sin(a) * 1.3, 0, q.z - Math.cos(a) * 1.3); from.y = terrainHeight(from.x, from.z); this.strokes.shade(from, a); this.sound.slash(1);
+      this.strokes.put({ at: q.clone().setY(q.y + 0.8), heading: a, roll: 0.5, arc: 3.4, r0: 0.9, r1: 2.5, life: 0.3, edge: '#5a3fa8', core: '#e6d8ff' }); this.area([q], 1.6, { dmg: m.dmg * power * 0.8, poise: 1.5, force: 0.15, breaks: false }); } }); }
   }
 
   // What the swordsman's blows look like: moonlight and ink, a different mark for each kind of cut
@@ -485,7 +490,7 @@ export class Game {
     const st = this.stats, names = slots.map((s) => s.f).sort();
     this.ui.move(m.name, names.length > 1 ? BLENDS[names.join('+')] : names[0] && FLAVOURS[names[0]].name, names[0] && FLAVOURS[slots.at(-1).f].pale);
     if (st.gale || this.hero.human) this.gale(h);
-    if (!slots.length) return;
+    if (!slots.length) return; power *= 1 + (st.gut.spice ?? 0);
     for (const s of this.spirits) if (s.state === 'move' && !s.def.boss && !s.keepAlive) { const dx = s.position.x - at.x, dz = s.position.z - at.z, d = Math.hypot(dx, dz) || 1; if (d < 8) s.scare(dx / d, dz / d); }
     const spots = m.path ? [0, 0.5, 1].map((k) => new THREE.Vector3(at.x - Math.sin(h) * m.path * k, at.y, at.z - Math.cos(h) * m.path * k)) : [at.clone()];
     for (const { f } of slots) {
@@ -545,6 +550,7 @@ export class Game {
     return r;
   }
   downed(s) {
+    if (s.burn > 0 && this.stats.gut.popcorn && !s.def.boss && this.phase !== 'train') { const q = s.position.clone(); s.burn = 0; this.later.push({ t: 0.14, fn: () => { this.strokes.blast(q.clone().setY(q.y + 0.6), 1.5); this.strokes.ring(q, 2.3, { edge: '#ff6a2a', core: '#fff0a8' }); this.bursts.spray({ x: q.x, y: q.y + 0.7, z: q.z }, ['#ff6a2a', '#ffd060', '#fff6e2'], 16, { speed: 7, up: 6, size: 0.12, life: 0.9, gravity: 5 }); this.sound.blast(); this.shake = Math.max(this.shake, 0.18); this.area([q], 2.3, { dmg: 2.4 * this.stats.damage, poise: 2, force: 0.5, burn: 1.2 }); } }); }
     this.streak.kill(s); s.mark = null; this.sound.fell(); this.flourish.fall({ x: s.position.x, y: s.position.y + s.def.size, z: s.position.z }, s.def.size, s.def.robe);
     const at = { x: s.position.x, y: s.position.y + s.def.size, z: s.position.z };
     this.bursts.spray(at, [s.def.robe[0], s.def.robe[1], '#ff8a4a', '#ffd9a0'], s.def.boss ? 90 : 9, { speed: 4 * s.def.size ** 0.5, up: 3.4, size: 0.085 * s.def.size ** 0.5, life: 1.1, gravity: 2 });
@@ -579,7 +585,7 @@ export class Game {
   eat() { // the E button
     if (this.downFor > 0 || this.cine) return true;
     const s = !this.incoming() && this.morsel();
-    if (s) { s.keepAlive = false; this.fight.cancel(); this.suck(s); return true; }
+    if (s) { s.keepAlive = false; s.byHand = true; this.fight.cancel(); this.suck(s); return true; }
     if (this.fight.gulp()) { this.sound.jump(); return true; }
     return false;
   }
@@ -603,6 +609,36 @@ export class Game {
       else this.flourish.put(3, p.x + Math.sin(a) * r, p.y + (0.3 + Math.random() * 0.7) * z, p.z + Math.cos(a) * r, Math.cos(a) * 0.35, 0.8 + Math.random() * 0.5, -Math.sin(a) * 0.35, Math.random() < 0.6 ? f.pale : f.colour, 0.035 + Math.random() * 0.03, 1.2, { drag: 0.3 });
     }
   }
+  // What goes down stays in the belly. It is kept for good once the gate is lit, so a lost gate feeds you nothing
+  feed(f, n, shown) {
+    if (this.phase === 'train' || !this.belly) return; this.fed[f] = (this.fed[f] ?? 0) + n;
+    if (shown && !this.finale.on) { const p = this.hero.position; this.ui.fed(new THREE.Vector3(p.x, p.y + 1.5 * this.hero.slime.size, p.z), n, FLAVOURS[f], this.camera); }
+    if (['open', 'boon', 'grow', 'won'].includes(this.phase)) this.bank();
+  }
+  bank() { if (!this.belly) return; this.belly.add(this.fed); this.fed = {}; this.digest(); this.dress(); }
+  // Turns what is in the belly into strength, on top of whatever this journey has given
+  digest() {
+    if (!this.belly) return; const st = this.stats, was = st.gut, now = this.belly.gut(), hp = now.hp - (was.hp ?? 0); st.damage += now.damage - (was.damage ?? 0); st.max += hp; st.hp = Math.min(st.max, st.hp + hp); st.gut = now;
+    if (was.damage !== undefined) for (const f of ORDER) for (const p of GIFTS[f].powers) if (now[p.id] && !was[p.id]) this.grewPower = p;
+    this.hero.slime.fill(this.belly.total, this.belly.powers);
+  }
+  // Stone belly: coming down from a jump is a blow in itself
+  flop() {
+    if (!this.stats.gut.flop || !['ward', 'walk'].includes(this.phase) || this.cine || this.theatre.on || this.time - (this.flopAt ?? -9) < 0.8 || !this.spirits.some((s) => s.solid && s.position.distanceTo(this.hero.position) < 3.2)) return; this.flopAt = this.time;
+    const p = this.hero.position, st = this.stats; this.sound.thump(false); this.sound.wobble(); this.shake = Math.max(this.shake, 0.14); this.strokes.ring(p, 2.6, { edge: '#c9a070', core: '#fff0c9' });
+    this.bursts.spray({ x: p.x, y: p.y + 0.1, z: p.z }, ['#c9a070', '#fff0c9', '#a4d040'], 14, { speed: 5, up: 2.4, size: 0.09, spread: 0.6 }); this.area([p.clone()], 2.4, { dmg: 0.8 * st.damage, poise: 2, force: 0.5, breaks: false });
+  }
+  // Tide belly: a dash leaves a wet patch behind
+  dashed() { if (!this.stats.gut.puddle || !['ward', 'walk'].includes(this.phase) || this.hero.human) return; const p = this.hero.position; this.world.cutGrass(p.x, p.z, 0, 0); this.patches.put('water', p.x, p.z, 1.7, 3.5); this.sound.splash(false); }
+  // Ember and tide bellies change how a finishing move ends
+  gutFinish(at, landed) {
+    const g = this.stats.gut, st = this.stats, spot = at.clone(); if (this.phase === 'train') return;
+    if (g.floor && landed && !this.tide.deep(spot.x, spot.z)) this.later.push({ t: 0.16, fn: () => { this.world.cutGrass(spot.x, spot.z, 0, 0); this.patches.put('fire', spot.x, spot.z, 2.1, 3); } });
+    if (g.drain && landed) this.later.push({ t: 0.2, fn: () => {
+      for (const s of this.spirits) { if (!s.solid || s.def.boss || s.keepAlive) continue; const dx = spot.x - s.position.x, dz = spot.z - s.position.z, d = Math.hypot(dx, dz) || 1; if (d < 5.5 && d > 1.4) s.push.set(dx / d, 0, dz / d).multiplyScalar((d - 1.3) * 5); }
+      st.hp = Math.min(st.max, st.hp + 3); this.strokes.ring(spot, 5, { edge: '#2f9fd8', core: '#e8fbff' }); this.sound.splash(false);
+    } });
+  }
   learn(f) {
     const was = this.level(f); this.stats.eaten[f]++; const now = this.level(f);
     this.taste(f);
@@ -615,7 +651,7 @@ export class Game {
     this.bursts.spray({ x: p.x, y: p.y + 0.8, z: p.z }, [FLAVOURS[s.def.flavour].pale, FLAVOURS[s.def.flavour].colour, '#fff6e2'], 14, { speed: 3.5, up: 3, size: 0.08, life: 0.9, gravity: 2 });
     if (s.def.boss) { this.boss = null; this.shake = 0.6; this.bursts.spray({ x: p.x, y: p.y + 1, z: p.z }, ['#5d4a96', '#ffe08a', '#ff8a4a'], 110, { speed: 9, up: 6, size: 0.17, life: 1.6, gravity: 2 }); }
     else this.learn(s.def.flavour);
-    this.note('swallow');
+    this.feed(s.def.flavour, (FOOD[s.name] ?? 1) * (s.byHand ? 2 : 1), s.byHand); this.note('swallow');
   }
   mend(n) { if (this.guard.t > 0 && !this.stats.shelterHeal) return; this.life.hp = Math.min(this.life.max, this.life.hp + n); } // fighting well heals the traveller a little, but under a shelter only Kind rain does
   // The Q button: a dome of jelly over the traveller, from any distance. Holding a flavour, you share it:
@@ -658,14 +694,15 @@ export class Game {
       const f = atk.flavour ?? s?.def.flavour ?? 'shadow', at = p.clone().setY(p.y + 0.9);
       this.fight.ate(); hero.slime.gulp = 0.9; this.safe = Math.max(this.safe, 0.6); this.counter = 1.5;
       this.stats.hp = Math.min(this.stats.max, this.stats.hp + 3 + this.stats.leech); this.mend(3);
-      this.learn(f); this.gain(16, 'gulp'); this.sound.bite(); this.cry('yum', { wait: 0.12, urgent: true }); this.slowly(0.42, 0.16); this.shot('gulp'); this.view.punch = 3; this.lines = this.flashes ? 0.7 : 0;
+      this.learn(f); this.feed(f, 1, true); this.gain(16, 'gulp'); this.sound.bite(); this.cry('yum', { wait: 0.12, urgent: true }); this.slowly(0.42, 0.16); this.shot('gulp'); this.view.punch = 3; this.lines = this.flashes ? 0.7 : 0;
       this.strokes.ring(p, 2.6, { edge: FLAVOURS[f].colour, core: FLAVOURS[f].pale }); this.strokes.spark(at, 1.3, FLAVOURS[f].colour, FLAVOURS[f].pale);
       if (s) { s.expose(s.def.boss ? 1.6 : 2); s.push.set(s.position.x - p.x, 0, s.position.z - p.z).normalize().multiplyScalar(3); this.target = s; }
       this.ui.move('Eaten', 'Click to answer', FLAVOURS[f].pale); this.note('gulp');
       return 'eaten';
     }
+    if (who === this.twin) { this.twin.struck(); this.sound.wobble(); this.strokes.ring(who.position, 1.4, { edge: '#8b6cc4', core: '#e6d8ff' }); if (s) s.push.set(s.position.x - who.position.x, 0, s.position.z - who.position.z).normalize().multiplyScalar(3); return 'blocked'; }
     if (who === hero && this.fight.sinceDash < 0.3) { // slipped by at the last moment
-      if (!this.slipped || this.time - this.slipped > 0.5) { this.slipped = this.time; this.counter = 1.2; this.afterimage(); this.gain(12, 'slip'); this.slowly(0.34, 0.22); this.shot('slip'); this.sound.parry(); this.ui.move('Slipped', 'Click to answer', '#d9c6ff'); }
+      if (!this.slipped || this.time - this.slipped > 0.5) { this.slipped = this.time; this.counter = 1.2; if (this.stats.gut.twin && !this.twin.on && this.phase === 'ward') this.twin.show(p, hero.heading); this.afterimage(); this.gain(12, 'slip'); this.slowly(0.34, 0.22); this.shot('slip'); this.sound.parry(); this.ui.move('Slipped', 'Click to answer', '#d9c6ff'); }
       return 'missed';
     }
     if (who === hero && (this.safe > 0 || this.downFor > 0)) return 'missed';
@@ -673,6 +710,9 @@ export class Game {
       this.shield.flash = 1; this.sound.wobble(); this.answer(from); this.strokes.ring(who.position, 2.2, { edge: this.guard.f ? FLAVOURS[this.guard.f].colour : '#3fa89e', core: '#ffffff' });
       if (s) s.push.set(s.position.x - who.position.x, 0, s.position.z - who.position.z).normalize().multiplyScalar(s.def.boss ? 2 : 9);
       return 'blocked';
+    }
+    if (who === hero && this.skin && this.phase === 'ward' && !this.cine && !this.echo.on && !this.theatre.locked) { // stone belly: the first one bounces off
+      this.skin = false; this.safe = 0.8; this.sound.clang(); this.sound.thump(false); hero.squash = 0.5; this.strokes.ring(p, 2, { edge: '#c9a070', core: '#fff0c9' }); this.bursts.spray({ x: p.x, y: p.y + 0.7, z: p.z }, ['#c9a070', '#fff0c9', '#8a6a50'], 20, { speed: 5, up: 3, size: 0.1 }); this.ui.move('Thick skin', 'That one did nothing', '#fff0c9'); return 'blocked';
     }
     this.wound(who, atk.dmg, x, z);
     return 'hurt';
@@ -730,12 +770,12 @@ export class Game {
   warm(draw) {
     const p = this.hero.position, at = p.clone().setY(p.y + 1), all = Object.keys(KINDS).map((k, i) => { const s = new Spirit(this.scene, k, p.x - 2 + i * 0.8, p.z - 3); s.setDissolve(0.5); s.ring.visible = true; return s; });
     this.theatre.back.visible = true; this.theatre.back.layers.enable(0);
-    const props = this.theatre.props; props.forEach((o) => { o.visible = true; o.position.copy(at); }); const pad = new THREE.Mesh(new THREE.CircleGeometry(0.1, 3), this.padPaint()); pad.position.copy(at); this.scene.add(pad); this.gale(0); const orb = new Orb(this.scene, at, at.clone().setX(at.x + 1), 0), { slime, person } = this.hero, seen = [this.shield.mesh, this.shield.bits, ...this.intro.parts, ...this.flourish.flowers, slime.root, person.root, ...Object.values(slime.weapons), ...Object.values(slime.worn), person.drawn, ...person.ribbons.map((r) => r.mesh)].map((o) => [o, o.visible]);
+    const props = this.theatre.props; props.forEach((o) => { o.visible = true; o.position.copy(at); }); const pad = new THREE.Mesh(new THREE.CircleGeometry(0.1, 3), this.padPaint()); pad.position.copy(at); this.scene.add(pad); this.gale(0); const orb = new Orb(this.scene, at, at.clone().setX(at.x + 1), 0), { slime, person } = this.hero, seen = [...this.patches.meshes, this.twin.mesh, this.shield.mesh, this.shield.bits, ...this.intro.parts, ...this.flourish.flowers, slime.root, person.root, ...Object.values(slime.weapons), ...Object.values(slime.worn), person.drawn, ...person.ribbons.map((r) => r.mesh)].map((o) => [o, o.visible]);
     seen.forEach(([o]) => { o.visible = true; });
     this.strokes.ring(at, 2); this.strokes.spark(at, 1, '#ffffff'); this.strokes.slash(at, 2, 0.3, 0); this.strokes.glint(at, true); this.strokes.shade(p, 0); this.strokes.moon(at, 2, 0); this.strokes.splash(at, 2); this.strokes.update(0.05, this.camera);
     this.bursts.spray(at, ['#ffffff'], 4, { speed: 1, size: 0.05 });
     const hid = []; this.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; hid.push(o); } });
-    draw(); for (const p of this.finish.renderer.info.programs) p.usedTimes++; /* kept for good: else each is thrown away with the last thing that used it, and made again, with a catch in the picture, for the next */ this.theatre.back.visible = false; this.theatre.back.layers.set(3); props.forEach((o) => { o.visible = false; });
+    draw(); for (const s of all) for (const m of s.paints) { m.uniforms.uGhost.value = 0.7; m.uniforms.uAt.value.set(s.position.x, s.position.y, s.position.z, 1.9); } draw(); /* and again as beaten spirits: graphics drivers rebuild a paint the first time it glows, which was felt as a catch at the first kill */ for (const p of this.finish.renderer.info.programs) p.usedTimes++; /* kept for good: else each is thrown away with the last thing that used it, and made again, with a catch in the picture, for the next */ this.theatre.back.visible = false; this.theatre.back.layers.set(3); props.forEach((o) => { o.visible = false; });
     hid.forEach((o) => { o.frustumCulled = true; }); seen.forEach(([o, v]) => { o.visible = v; });
     all.forEach((s) => s.remove()); this.scene.remove(pad); for (const q of this.gales) this.scene.remove(q.mesh); this.gales = []; orb.remove(); this.strokes.update(9, this.camera);
   }
@@ -767,7 +807,7 @@ export class Game {
     if (busy.filter((o) => !!o.def.far === far).length >= (far ? 1 : this.stage > 1 && this.heat ? 3 : this.stage > 0 ? 2 : 1) || busy.length >= 2 + Math.min(2, this.stage)) return false;
     this.lastAsk = 0; const bait = this.guard.f && this.guard.t > 1.6 && this.guard.left > 0; // a fed shelter smells good to them
     const old = this.phase !== 'train' && busy.filter((o) => o.prey === this.traveller).length < (this.heat && this.stage > 2 ? 2 : 1) && Math.random() < (s.name === 'dancer' || s.def.boss ? 0.15 : 0.34) * (this.heat ? 1.7 : 1) * (bait ? 2 : 1) * lerp(0.35, 1, clamp(this.life.hp / this.life.max / 0.6, 0, 1)); // they press him less when he is nearly gone
-    s.prey = old ? this.traveller : this.hero;
+    s.prey = old ? this.traveller : this.twin.on ? this.twin : this.hero;
     return true;
   }
   // Now and then they work together. One such trick at a time.
@@ -869,8 +909,9 @@ export class Game {
     const real = dt; if (this.cine) dt *= 0.015; // everyone else holds still
     this.later = this.later.filter((l) => { if ((l.t -= dt) > 0) return true; l.fn(); return false; });
     if (hero.human && !this.cine && (st.form -= dt * 8) <= 0) { st.form = 0; hero.become(false); this.sound.gulp(); }
-    this.flowing(dt); this.stun = Math.max(0, this.stun - dt); this.tide.update(dt);
+    this.patches.update(dt, this); this.twin.update(dt, () => this.bursts.spray({ x: this.twin.position.x, y: this.twin.position.y + 0.5, z: this.twin.position.z }, ['#8b6cc4', '#d9c6ff', '#2b1f52'], 18, { speed: 3, up: 3, size: 0.1, life: 0.7 })); this.flowing(dt); this.stun = Math.max(0, this.stun - dt); this.tide.update(dt);
     if (this.phase === 'train') this.teach(dt); else if (this.phase === 'grow') this.morphing(dt); else if (this.phase === 'boon') this.feast(dt); else if (this.news && this.phase === 'walk') { const n = this.news; this.news = null; this.later.push({ t: 1.4, fn: () => this.phase === 'walk' && this.ui.title(...n) }); } // what a flavour learned behind the cards is told once they are gone
+    if (this.grewPower && this.phase === 'walk' && !this.news) { const p = this.grewPower; this.grewPower = null; this.later.push({ t: 3.6, fn: () => { if (this.phase === 'walk') { this.ui.meet(`New power: ${p.name}`, p.text); this.sound.chosen(); } } }); }
     if (this.downFor > 0 && (this.downFor -= dt) <= 0) { st.hp = Math.round(st.max * 0.5); this.safe = 1.5; }
 
     const pose = { lookAt: hp.clone().setY(hp.y + 1.6) }, gap = tp.distanceTo(hp);
@@ -885,11 +926,10 @@ export class Game {
       if (!foes) this.mend(2.5 * dt); // he gets his breath back on a quiet road
       if (foes) { /* he waits */ } else if (left <= 0.05) this.stand();
       else if (gap < 9) {
-        const v = 2.15, z = tp.z - Math.min(v * dt, left), x = pathX(z);
-        const want = Math.atan2(x - tp.x, z - tp.z);
-        tr.heading += Math.atan2(Math.sin(want - tr.heading), Math.cos(want - tr.heading)) * (1 - Math.exp(-6 * dt));
-        // Join the path gently if he started beside it
-        tp.x = Math.abs(x - tp.x) > 0.06 ? damp(tp.x, x, 2.5, dt) : x; tp.z = z;
+        // He aims for a spot a little ahead on the path, faces the way he goes, and turns on the spot before setting off
+        const AHEAD = 1.6, slope = clamp((pathX(tp.z - AHEAD) - tp.x) / AHEAD, -0.9, 0.9), want = Math.atan2(slope, -1);
+        const off = Math.atan2(Math.sin(want - tr.heading), Math.cos(want - tr.heading)), v = 2.15 * clamp((Math.cos(off) - 0.75) / 0.2, 0, 1), go = Math.min(v * dt, left);
+        tr.heading += off * (1 - Math.exp(-7 * dt)); tp.x += slope * go; tp.z -= go;
         pose.speed = v; pose.happy = gap < 4;
         this.waiting = false;
       } else { pose.wave = 1; if (!this.waiting) { this.waiting = true; ui.say('Wait for me!', 'Traveller'); } }

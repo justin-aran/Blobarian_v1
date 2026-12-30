@@ -1,3 +1,4 @@
+import './save.js';
 import * as THREE from 'three';
 import { shared, terrainHeight } from './paint.js';
 import { LEVELS, Progress } from './levels.js';
@@ -11,6 +12,8 @@ import { Sound } from './sound.js';
 import { UI } from './ui.js';
 import { Fight } from './fight.js';
 import { Title } from './title.js';
+import { Belly } from './belly.js';
+import { Jars } from './jars.js';
 import { Outfit, Purse } from './wardrobe.js';
 import { Shop } from './shop.js';
 import { Toy } from './toy.js';
@@ -47,6 +50,8 @@ const tremor = new Tremor(matchMedia('(prefers-reduced-motion: reduce)').matches
 const title = new Title({ scene, camera, hero, traveller, game, view, shade: (k) => ui.$('#shade').style.setProperty('opacity', k.toFixed(2)) });
 const purse = (game.purse = new Purse()), outfit = new Outfit(scene, hero); outfit.wear(purse.worn); game.theatre.extras = outfit.tails.map((r) => r.mesh ?? r);
 const shop = new Shop(ui, purse, outfit, { open() { title.fit(true); focusShop(); }, close() { title.fit(false); shop.count(); }, bought() { sound.chosen(); game.cry('yay', { wait: 0.35, urgent: true }); hero.slime.stretchV += 9; } });
+const belly = (game.belly = new Belly()), jars = new Jars(ui, belly); belly.changed = () => jars.count(); game.showBelly = (done) => { if (!belly.fresh) return false; jars.open(done); return true; }; game.digest(); game.dress();
+ui.on('.go-belly', () => { sound.start(); jars.open(); });
 outfit.changed = () => { game.ownHue = null; }; purse.changed = () => shop.count();
 title.toy = new Toy(shop.e, camera, hero, { sound, cry: (name, how) => game.cry(name, how), puff(kind, n) {
   shop.e.classList.add('played'); const p = hero.slime.root.position, R = Math.random, what = { note: [1, 0.2, ['#ffd45a', '#ff9a5a', '#c99af0']], petal: [0, 0.09, ['#ff9ac0', '#ffe0ec', '#ff7a9a']], star: [0, 0.1, ['#ffe64d', '#fffbe6', '#ffd45a']], dust: [3, 0.07, ['#e6cda0', '#fff0cf', '#d9b98a']] }[kind];
@@ -197,7 +202,7 @@ function step(dt, real = dt) {
     done('dash');
     if (len) hero.heading = Math.atan2(wx, wz);
     fight.dash(Math.sin(hero.heading), Math.cos(hero.heading)); game.dashLeft = st.dashWait; game.safe = Math.max(game.safe, 0.26);
-    sound.dash(); game.strokes.shade(p, hero.heading);
+    game.dashed(); sound.dash(); game.strokes.shade(p, hero.heading);
     game.bursts.spray({ x: p.x, y: p.y + 0.3, z: p.z }, ['#fff6dc', '#d6f556'], 9, { speed: 2.5, up: 1.5, size: 0.07, life: 0.4 });
   }
   if (wants('jump') && body.grounded && !fight.cur?.plunge) { body.vy = JUMP; body.grounded = false; fight.cur = null; done('jump'); sound.jump(); game.cry('hop', { chance: 0.75 }); }
@@ -227,7 +232,7 @@ function step(dt, real = dt) {
   if (body.grounded) p.y = game.road.land && Math.abs(p.y - ground) < 1.2 ? damp(p.y, ground, 22, dt) : ground; // banks and rising water are taken smoothly
   else {
     body.vy -= GRAVITY * (fight.cur?.air && body.vy < 0 ? 0.55 : 1) * dt; p.y += body.vy * dt;
-    if (p.y <= ground && body.vy < 0) { p.y = ground; hero.squash = clamp(-body.vy / 9, 0, 1); body.vy = 0; body.grounded = true; }
+    if (p.y <= ground && body.vy < 0) { if (body.vy < -4 && !fight.cur?.plunge) game.flop(); p.y = ground; hero.squash = clamp(-body.vy / 9, 0, 1); body.vy = 0; body.grounded = true; }
   }
   let turn = 0;
   const speed = Math.hypot(vel.x, vel.z);
@@ -312,4 +317,4 @@ requestAnimationFrame(frame);
 const freeCursor = () => { if (['boon', 'won', 'lost'].includes(game.phase) && locked()) document.exitPointerLock(); canvas.style.cursor = playing() ? 'none' : ''; requestAnimationFrame(freeCursor); };
 freeCursor(); game.resumed = () => capture();
 
-if (import.meta.env.DEV) window.lab = { tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, get quality() { return quality; }, get pace() { return pace; } };
+if (import.meta.env.DEV) window.lab = { belly, jars, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, get quality() { return quality; }, get pace() { return pace; } };

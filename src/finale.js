@@ -33,7 +33,7 @@ export class Finale {
   constructor(game, calm) { this.g = game; this.calm = calm; this.on = false; this.eye = new THREE.Vector3(); this.sky = flock(game.scene); }
   start(sum) {
     const g = this.g, { hero, traveller: tr } = g, p = tr.position;
-    Object.assign(this, { on: true, t: 0, lit: 0, titled: false, carded: false, turn: 0.3, near: 0, leapAt: 0.5, sprayAt: TITLE + 0.5, n: 0, sum });
+    Object.assign(this, { on: true, t: 0, lit: 0, titled: false, carded: false, turn: 0.3, near: 0, fed: null, leapAt: 0.5, sprayAt: TITLE + 0.5, n: 0, sum });
     hero.become(false); hero.slime.joy = 1; tr.heading = 0.2;
     p.x = pathX(p.z) + 0.65; p.y = footing(p.x, p.z); const hz = p.z + 0.9, hx = pathX(hz) - 0.85; for (const [x, z] of [[0, 0.6], [-0.4, 1.6], [0.5, 1.5], [-0.9, 0.3]]) g.world.cutGrass(hx + x, hz + z, 0, 0); // a little room in the grass
     hero.position.set(hx, footing(hx, hz), hz); hero.heading = 0.25; // side by side, with the last gate behind them
@@ -72,6 +72,9 @@ export class Finale {
     if (this.carded) { const h = g.hero; h.heading += Math.atan2(Math.sin(this.turn - h.heading), Math.cos(this.turn - h.heading)) * (1 - Math.exp(-4 * dt)); this.turn = 0.3 + Math.sin((t - CARD) * 0.55) * 0.95; if (t > this.leapAt) { this.leapAt = t + 4.5; g.leap = 3.2; h.slime.stretchV += 4; g.cry('hop', { volume: 0.5 }); } } // it turns this way and that, so everything it grew can be seen
     if (!this.carded && t > TITLE && t > this.leapAt) { this.leapAt = t + 0.95 + Math.random() * 0.7; this.leap(++this.n % 3 === 0); }
     if (t > this.sprayAt) { const a = Math.random() * 6.28; this.sprayAt = t + 0.75 + Math.random() * 0.6; this.spray(p.x + Math.sin(a) * 4, p.y + 3.6 + Math.random() * 1.6, p.z - 3 + Math.cos(a) * 2, 24); g.sound.puff(); }
-    if (!this.carded && t > CARD) { this.carded = true; this.leapAt = t + 2; g.ui.finaleCard(this.sum); }
+    // First the belly: what was eaten pours in. The end card waits until that has been seen
+    if (!this.carded && t > CARD && !this.fed) { this.fed = 'pouring'; if (!g.showBelly?.(() => { this.fed = 'done'; })) this.fed = 'done'; }
+    if (!this.carded && t > CARD && this.fed !== 'done') this.t = CARD + 0.01;
+    else if (!this.carded && t > CARD) { this.carded = true; this.leapAt = t + 2; g.ui.finaleCard(this.sum); }
   }
 }

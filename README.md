@@ -40,6 +40,21 @@ Mix two for a blend: **Ghost Fire**, **Molten**, **Nightfall**, **Steam**, **Und
 
 > **Good manners:** press **Q** to share your meal with the traveller. His shelter takes on the flavour and hits back.
 
+## 🫙 The Belly
+
+Nothing you swallow is ever wasted. It stays in your belly, **for good**, and feeds its flavour.
+
+| Jar | Every level | Level 10 | Level 20 |
+| --- | --- | --- | --- |
+| 🟣 **Shadow** | More damage | **Echo:** a shade repeats your dash hit | **Twin:** dodge late and a twin takes the blows |
+| 🟠 **Ember** | Stronger flavours | **Hot floor:** finishers leave burning ground | **Popcorn:** burning spirits burst |
+| 🟤 **Stone** | More health | **Thick skin:** the first hit at each gate does nothing | **Belly flop:** landing shakes everyone near |
+| 🔵 **Tide** | Faster Flow | **Puddle:** your dash leaves a slowing puddle | **Big drain:** finishers pull spirits in and heal you |
+
+Your slime grows as it fills, and the spirits whose power it kept nap inside the jelly.
+
+> **Table manners:** swallow a spirit yourself with **E** and it counts double.
+
 ## 🎮 How to be a menace
 
 | Key | What it does |
@@ -107,6 +122,7 @@ npm run build
 | `src/fight.js`, `src/moves.js` | Combos and flavours |
 | `src/spirits.js` | Everyone who wants to stop you |
 | `src/slime.js` | You |
+| `src/belly.js`, `src/jars.js` | Everything you ever ate |
 | `src/levels.js` | The two roads |
 | `src/music.js`, `src/haunt.js` | The band, and the thing that scares the band |
 

@@ -346,7 +346,7 @@ export class Spirit {
     }
     if (this.air > 0 || this.state === 'pulled' || HELD.includes(this.state)) ax = az = 0;
     if (this.lift > 0 && !HELD.includes(this.state)) { this.air += this.lift; this.lift = 0; } // knocked out of its grip: it falls from there
-    this.vel.x = damp(this.vel.x, ax * d.speed, 7, dt); this.vel.z = damp(this.vel.z, az * d.speed, 7, dt);
+    const pull = this.mire > 0 ? d.speed * (d.boss ? 0.8 : 0.45) : d.speed; this.mire = Math.max(0, (this.mire ?? 0) - dt); this.vel.x = damp(this.vel.x, ax * pull, 7, dt); this.vel.z = damp(this.vel.z, az * pull, 7, dt);
     this.push.multiplyScalar(Math.exp(-7 * dt));
     p.x += (this.vel.x + this.push.x) * dt; p.z += (this.vel.z + this.push.z) * dt;
 

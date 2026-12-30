@@ -63,7 +63,7 @@ export class Haunt {
     for (const [k, type] of [[1, 'sawtooth'], [1.013, 'sawtooth'], [0.5, 'square']]) { const o = c.createOscillator(), g = c.createGain(); o.type = type; g.gain.value = k === 0.5 ? 0.22 : 0.4; o.frequency.setValueAtTime(from * k * 0.9, t); o.frequency.exponentialRampToValueAtTime(from * k, t + length * 0.2); o.frequency.exponentialRampToValueAtTime(to * k, t + length); o.connect(g); for (const m of [...mouths, chest]) g.connect(m); o.start(t); o.stop(t + length + 0.05); }
   }
   get eater() { return this.who === 'eater'; }
-  ring(f, volume, length = 1.6, at = 0) { const s = this.s, t = s.ctx.currentTime + at; for (const [k, v] of [[1, 1], [2.02, 0.5], [2.76, 0.42], [5.4, 0.14]]) s.tone(f * k, { at: t, length: length / k ** 0.4, volume: volume * v, echo: true }); } // the swallowed bell, from inside
+  ring(f, volume, length = 1.6, at = 0) { if (!this.s.ctx) return; const s = this.s, t = s.ctx.currentTime + at; for (const [k, v] of [[1, 1], [2.02, 0.5], [2.76, 0.42], [5.4, 0.14]]) s.tone(f * k, { at: t, length: length / k ** 0.4, volume: volume * v, echo: true }); } // the swallowed bell, from inside
   // Before each blow, so you can hear it coming
   growl(gold) {
     const s = this.s; if (!s.once('growl', 0.5)) return;

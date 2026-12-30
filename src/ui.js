@@ -48,7 +48,7 @@ export class UI {
       <div id="title" role="status"><i class="mark"></i><h2></h2><p></p></div>
       <div id="won" role="status"></div>
       <div id="say" role="status"></div>
-      <div id="start" class="sheet"><div id="shade"></div><h1 aria-label="Blobarian"><span class="logo" aria-hidden="true">${['rind', 'flesh'].map((k) => `<span class="${k}"><span class="jelly">${[...'Blob'].map((l, i) => `<i style="--i:${i}">${l}</i>`).join('')}</span><span class="savage">arian</span></span>`).join('')}</span></h1><div id="foot"><div class="menu"><h2>Choose a road</h2><div id="roads" role="group" aria-label="Choose a road"></div><p></p><div class="act"><button class="big">Start</button><button class="go-shop">Wardrobe <span class="purse">${GLIM}<b></b></span></button></div><div class="tune"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="2.5" y="13" width="5.5" height="8" rx="2.4"/><rect x="16" y="13" width="5.5" height="8" rx="2.4"/></svg>Best with music on</div></div><div class="help"><h2>Controls</h2>${KEYS}</div></div></div>
+      <div id="start" class="sheet"><div id="shade"></div><h1 aria-label="Blobarian"><span class="logo" aria-hidden="true">${['rind', 'flesh'].map((k) => `<span class="${k}"><span class="jelly">${[...'Blob'].map((l, i) => `<i style="--i:${i}">${l}</i>`).join('')}</span><span class="savage">arian</span></span>`).join('')}</span></h1><div id="foot"><div class="menu"><h2>Choose a road</h2><div id="roads" role="group" aria-label="Choose a road"></div><p></p><div class="act"><button class="big">Start</button><button class="go-belly">Belly<span class="lv"></span><em hidden></em></button><button class="go-shop">Wardrobe <span class="purse">${GLIM}<b></b></span></button></div><div class="tune"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="2.5" y="13" width="5.5" height="8" rx="2.4"/><rect x="16" y="13" width="5.5" height="8" rx="2.4"/></svg>Best with music on</div></div><div class="help"><h2>Controls</h2>${KEYS}</div></div></div>
       <div id="call" class="sheet centre" hidden>${board({ mood: 'happy', head: 'Who are you?', body: '<label for="nick">Your nickname</label><input id="nick" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go"><b class="pill" aria-live="polite"></b>', tray: '<button class="big">Play</button>' })}</div>
       <div id="boon" class="sheet centre" hidden>${rain(14)}<div class="head ribbon"><h2>Choose how to grow</h2></div><div id="cards"></div></div>
       <div id="end" class="sheet centre" hidden>${board({ mood: 'sad', head: '', body: '<div class="well"></div><p></p>', tray: '<button class="big"></button>' })}</div>
@@ -59,7 +59,7 @@ export class UI {
           <div id="grownhead" hidden><h3>What you have grown</h3><div id="taken"></div></div><div class="pair"><button id="retrain">Train again</button><button id="leave">Leave this road</button></div></section>
         <section data-leaf="moves" hidden>${MOVELIST}</section>`, tray: '<button class="big">Keep going</button>' })}</div><div id="wipe" aria-hidden="true"></div>`;
     this.$ = (s) => root.querySelector(s);
-    this.fill = { you: this.$('#you i'), old: this.$('#old i'), boss: this.$('#boss i'), flow: this.$('#flow i'), foe: this.$('#foe i'), guard: this.$('#foe .guard i'), form: this.$('#s-form i'), shelter: this.$('#s-guard i') };
+    this.fill = { you: this.$('#you i'), old: this.$('#old .stroke i'), boss: this.$('#boss i'), flow: this.$('#flow i'), foe: this.$('#foe i'), guard: this.$('#foe .guard i'), form: this.$('#s-form i'), shelter: this.$('#s-guard i') };
     this.slots = [...root.querySelectorAll('.slot')];
     this.opts = Object.fromEntries([...root.querySelectorAll('.opt')].map((o) => [o.dataset.k, { el: o, text: o.querySelector('span') }]));
     this.gates = [...root.querySelectorAll('#gates b')];
@@ -144,7 +144,7 @@ export class UI {
   bars(you, old, stage, phase, game) {
     this.stage = stage;
     const st = game.stats, set = (k, v) => this.set(k, Math.round(Math.max(0, v) * 200) / 200, (x) => { this.fill[k].style.transform = `scaleX(${x})`; });
-    set('you', you); set('old', old); set('flow', game.flow / 100);
+    set('you', you); set('old', old); this.set('faint', old < 0.35 && ['ward', 'walk'].includes(phase), (on) => this.$('#old').classList.toggle('faint', on)); set('flow', game.flow / 100);
     this.set('gates', `${stage}${phase}`, () => this.gates.forEach((g, i) => g.classList.toggle('lit', i < stage || (i === stage && ['open', 'boon', 'won'].includes(phase)))));
     this.slots.forEach((e, i) => { const s = game.slots[i]; this.set('slot' + i, s ? s.f + s.n : '', () => { const had = e.classList.contains('on'); e.classList.toggle('on', !!s); if (s) this.pop(e); else if (had) this.used(e); e.querySelector('.sym').innerHTML = SKILLS[s?.f ?? 'empty']; e.querySelector('.tag').textContent = s ? FLAVOURS[s.f].name + (s.n > 1 ? ` ×${s.n}` : '') : ''; e.style.setProperty('--c', s ? FLAVOURS[s.f].colour : 'transparent'); e.style.setProperty('--d', s ? FLAVOURS[s.f].deep : '#2b1a30'); }); });
     { const w = this.$('#ward'), held = game.guard.t > 0; this.set('ward', held, (on) => { const had = w.className === 'on'; w.className = on ? 'on' : had ? 'off' : ''; this.$('#old').classList.toggle('held', on); if (on) w.style.setProperty('--c', FLAVOURS[game.guard.f]?.colour ?? '#3fa89e'); }); }
@@ -186,6 +186,8 @@ export class UI {
   }
   burst(name, combo, colour, T) { const e = this.$('#burst'); e.querySelector('strong').textContent = name; e.querySelector('span').innerHTML = keys(combo); e.style.setProperty('--c', colour); e.style.setProperty('--t', `${T}s`); this.$('#say').classList.remove('show'); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
   prompt(s) { this.morsel = s; }
+  // How much food that was, rising from the slime
+  fed(at, n, f, camera) { const v = at.project(camera), e = document.createElement('div'); if (v.z > 1) return; e.className = 'fed'; e.style.cssText = `left:${((v.x + 1) / 2 * innerWidth).toFixed()}px;top:${((1 - v.y) / 2 * innerHeight).toFixed()}px;--c:${f.pale}`; e.textContent = `+${n}`; this.$('#hud').append(e); setTimeout(() => e.remove(), 950); }
 
   // Things that follow the world: the swallow prompt, and arrows to whatever is out of view
   track(camera, game) {

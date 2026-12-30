@@ -29,7 +29,7 @@ const bodyVert = /* glsl */ `
 // Painted jelly: deep colour through the middle, light pooling opposite the sun, a drawn face on the front.
 const bodyFrag = /* glsl */ `
   varying vec3 vN, vW, vL;
-  uniform vec3 uDeep, uMid, uPale; uniform vec2 uGaze; uniform float uBlink, uMouth, uMood, uFlash, uFace, uJoy, uEyes, uCalm; uniform vec3 uTaste;
+  uniform vec3 uDeep, uMid, uPale; uniform vec2 uGaze; uniform float uBlink, uMouth, uMood, uFlash, uFace, uJoy, uEyes, uCalm, uFull; uniform vec3 uTaste; uniform vec4 uKin[8];
   ${glsl}
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
@@ -47,6 +47,18 @@ const bodyFrag = /* glsl */ `
       vec3 m = vec3(sin(uTime * 0.6 + f * 2.1), 0.75 + 0.35 * sin(uTime * 0.45 + f * 1.3), cos(uTime * 0.5 + f * 1.7)) * vec3(0.28, 0.5, 0.28);
       vec3 q = m - vL; float d = length(q - dot(q, normalize(vL - vec3(0.0, 0.4, 0.0))) * normalize(vL - vec3(0.0, 0.4, 0.0)));
       col = mix(col, uPale, smoothstep(0.05, 0.035, d) * 0.55);
+    }
+    // A full belly is lit from within, and those whose power it kept sleep there, drifting round
+    col = mix(col, uPale, uFull * uFace * 0.34 * smoothstep(0.34, 0.0, abs(vL.y - 0.3 + brush * 0.2)));
+    if (uFace > 0.5) for (int i = 0; i < 8; i++) {
+      if (uKin[i].w < 0.5) continue;
+      float f = float(i), a = uTime * 0.32 + f * 2.399, th = atan(vL.x, vL.z) - a;
+      th = atan(sin(th), cos(th)); float room = smoothstep(0.75, 1.15, abs(atan(sin(a), cos(a)))); if (room < 0.02) continue;
+      vec2 q = vec2(th * 0.52, vL.y - 0.33 - 0.13 * sin(uTime * 0.7 + f * 1.9)) / (0.9 * room); float sway = 0.018 * sin(q.y * 40.0 + uTime * 3.0 + f);
+      float head = length(q - vec2(0.0, 0.035)) - 0.075, robe = max(abs(q.x - sway * step(q.y, 0.0)) - mix(0.028, 0.075, smoothstep(-0.13, 0.03, q.y)), max(q.y - 0.035, -0.12 - 0.018 * sin(q.x * 90.0) - q.y));
+      float body = min(head, robe); if (body > 0.02) continue;
+      col = mix(col, uDeep * 0.8, smoothstep(0.018, 0.012, body) * 0.75); col = mix(col, uKin[i].rgb, smoothstep(0.004, -0.004, body));
+      float lids = min(length((q - vec2(-0.03, 0.035)) * vec2(1.0, 2.6)), length((q - vec2(0.03, 0.035)) * vec2(1.0, 2.6))); col = mix(col, uDeep * 0.35, smoothstep(0.021, 0.015, lids));
     }
     float rim = smoothstep(0.60, 0.72, fres + brush * 0.25);
     col = mix(col, mix(uPale, vec3(1.0, 0.97, 0.86), 0.6), rim * 0.85);
@@ -102,9 +114,10 @@ export class Slime {
       p.setXYZ(i, x * w, 0.36 + (y < 0 ? y * 0.36 * (1 - 0.1 * low) : y * 0.46 + 0.1 * up ** 5), z * w);
     }
     g.computeVertexNormals();
+    this.full = 0;
     this.paint = new THREE.ShaderMaterial({
       vertexShader: bodyVert, fragmentShader: bodyFrag,
-      uniforms: { ...shared, uDeep: { value: new THREE.Color('#c9463f') }, uMid: { value: new THREE.Color('#ff8f5e') }, uPale: { value: new THREE.Color('#ffe2a0') }, uGaze: { value: new THREE.Vector2() }, uBlink: { value: 0 }, uMouth: { value: 0 }, uMood: { value: 0 }, uWobble: { value: 0 }, uFlash: { value: 0 }, uJoy: { value: 0 }, uFace: { value: 1 }, uTaste: { value: new THREE.Color(0, 0, 0) }, uEyes: { value: 0 }, uCalm: { value: 0 }, uFlare: { value: 0 }, uGrab: { value: new THREE.Vector3() }, uPull: { value: new THREE.Vector3() } },
+      uniforms: { ...shared, uDeep: { value: new THREE.Color('#c9463f') }, uMid: { value: new THREE.Color('#ff8f5e') }, uPale: { value: new THREE.Color('#ffe2a0') }, uGaze: { value: new THREE.Vector2() }, uBlink: { value: 0 }, uMouth: { value: 0 }, uMood: { value: 0 }, uWobble: { value: 0 }, uFlash: { value: 0 }, uJoy: { value: 0 }, uFace: { value: 1 }, uTaste: { value: new THREE.Color(0, 0, 0) }, uEyes: { value: 0 }, uCalm: { value: 0 }, uFull: { value: 0 }, uKin: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uFlare: { value: 0 }, uGrab: { value: new THREE.Vector3() }, uPull: { value: new THREE.Vector3() } },
     });
     const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
     add(this.soft, g, this.paint);
@@ -205,6 +218,7 @@ export class Slime {
     this.pose?.(dt); // finishing moves have a dance of their own (burst.js)
     this.embers.forEach((e, i) => { const q = t * 2.2 + i * 2.094; e.position.set(Math.cos(q) * 0.78 * this.size, 0.62 * this.size + this.hopY + Math.sin(t * 3 + i) * 0.07, Math.sin(q) * 0.78 * this.size); });
 
+    u.uFull.value = damp(u.uFull.value, this.full, 3, dt);
     this.blinkIn -= dt; if (this.blinkIn < -0.11) this.blinkIn = 1.4 + Math.random() * 3;
     if ((this.dartIn -= dt) < 0) { this.dartIn = 0.6 + Math.random() * 1.8; this.dart = [(Math.random() - 0.5) * 0.07, (Math.random() - 0.5) * 0.035]; }
     u.uGaze.value.x = damp(u.uGaze.value.x, this.dart[0] + clamp(turn * 0.008, -0.05, 0.05), 20, dt);
@@ -221,6 +235,8 @@ export class Slime {
     this.ownEyes ??= 0; const f = this.show; u.uEyes.value = f?.eyes ?? this.ownEyes; // a face put on by whoever is playing with it
     if (f) { u.uJoy.value = f.joy ?? 0; u.uMood.value = f.cross ?? 0; u.uBlink.value = f.shut ?? 0; this.mouth = damp(this.mouth, f.open ?? 0, 22, dt); u.uMouth.value = this.mouth; u.uGaze.value.set(f.gaze[0], f.gaze[1]); }
   }
+  // How full the belly is, and whose powers sleep in it
+  fill(total, powers) { this.full = Math.min(1, total / 80); this.paint.uniforms.uKin.value.forEach((v, i) => { const c = powers[i] && new THREE.Color(FLAVOURS[powers[i]].pale); v.set(c?.r ?? 0, c?.g ?? 0, c?.b ?? 0, c ? 1 : 0); }); }
 }
 
 // One body for the rest of the game to talk to, whichever shape it is in.
