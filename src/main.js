@@ -1,0 +1,315 @@
+import * as THREE from 'three';
+import { shared, terrainHeight } from './paint.js';
+import { LEVELS, Progress } from './levels.js';
+import { makeWorld } from './world.js';
+import { Person, PILGRIM } from './people.js';
+import { Avatar } from './slime.js';
+import { Finish } from './finish.js';
+import { SunShadow } from './shadow.js';
+import { Game } from './game.js';
+import { Sound } from './sound.js';
+import { UI } from './ui.js';
+import { Fight } from './fight.js';
+import { Title } from './title.js';
+import { Outfit, Purse } from './wardrobe.js';
+import { Shop } from './shop.js';
+import { Toy } from './toy.js';
+import { Tremor } from './tremor.js';
+
+const WALK = 4.4, RUN = 6.3, JUMP = 6.2, GRAVITY = 15;
+const { clamp, damp } = THREE.MathUtils;
+const turnBy = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+const canvas = document.getElementById('scene');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+} catch (e) {
+  document.getElementById('ui').innerHTML = '<p id="error">This game needs WebGL 2. Turn on hardware acceleration in your browser and reload.</p>';
+  throw e;
+}
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // colours are already in display space
+renderer.setPixelRatio(1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 400);
+const finish = new Finish(renderer);
+const sunShadow = new SunShadow(renderer);
+const progress = new Progress(); let road = progress.last, world = makeWorld(scene, LEVELS[road]);
+const ui = new UI(), sound = new Sound();
+
+const hero = new Avatar(scene), traveller = new Person(scene, PILGRIM);
+const game = new Game({ scene, hero, traveller, world, finish, ui, sound });
+game.progress = progress; if (road) game.enter(world, road);
+const view = {}, vel = new THREE.Vector3(), body = { vy: 0, grounded: true };
+const fight = (game.fight = new Fight(game, hero, body)); game.camera = camera; game.look = view; hero.grow(traveller); game.dashLeft = 0;
+const tremor = new Tremor(matchMedia('(prefers-reduced-motion: reduce)').matches, [canvas, ui.$('#hud')], game); sound.shook = (size, how) => tremor.hit(size, how);
+const title = new Title({ scene, camera, hero, traveller, game, view, shade: (k) => ui.$('#shade').style.setProperty('opacity', k.toFixed(2)) });
+const purse = (game.purse = new Purse()), outfit = new Outfit(scene, hero); outfit.wear(purse.worn); game.theatre.extras = outfit.tails.map((r) => r.mesh ?? r);
+const shop = new Shop(ui, purse, outfit, { open() { title.fit(true); focusShop(); }, close() { title.fit(false); shop.count(); }, bought() { sound.chosen(); game.cry('yay', { wait: 0.35, urgent: true }); hero.slime.stretchV += 9; } });
+outfit.changed = () => { game.ownHue = null; }; purse.changed = () => shop.count();
+title.toy = new Toy(shop.e, camera, hero, { sound, cry: (name, how) => game.cry(name, how), puff(kind, n) {
+  shop.e.classList.add('played'); const p = hero.slime.root.position, R = Math.random, what = { note: [1, 0.2, ['#ffd45a', '#ff9a5a', '#c99af0']], petal: [0, 0.09, ['#ff9ac0', '#ffe0ec', '#ff7a9a']], star: [0, 0.1, ['#ffe64d', '#fffbe6', '#ffd45a']], dust: [3, 0.07, ['#e6cda0', '#fff0cf', '#d9b98a']] }[kind];
+  for (let i = 0; i < n; i++) { const a = R() * 6.28, h = kind === 'dust' ? 0.1 : 0.9; game.flourish.put(what[0], p.x + Math.sin(a) * 0.45, p.y + h, p.z + Math.cos(a) * 0.45, Math.sin(a) * 1.5, kind === 'dust' ? 0.6 : 1.4 + R(), Math.cos(a) * 1.5, what[2][i % 3], what[1] * (0.8 + R() * 0.5), 0.8 + R() * 0.4, { g: 1.2, drag: 1.4 }); }
+} }); shop.e.addEventListener('pointerdown', (e) => { if (e.target === shop.e) { sound.start(); if (title.toy.held) shop.e.classList.add('played'); } });
+const focusShop = () => ui.$('#shop .kinds [aria-selected=true]')?.focus({ preventScroll: true });
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.start(), { once: true }); // browsers allow no music before the first press
+
+const focus = new THREE.Vector3();
+
+function place() {
+  hero.standOn(0.55, 0.9); hero.heading = 0.2;
+  traveller.standOn(1.9, -0.7); traveller.heading = -0.35;
+  Object.assign(view, { yaw: 0.12, pitch: 0.07, dist: 5.4, wantDist: 5.4 });
+  focus.set(1.5, terrainHeight(0, 0) + 1.0, 0);
+}
+
+/* ---------------------------------------------------------------- input */
+
+const held = new Set(), want = {};
+let edge = 0, paused = false, pausedAt = -1e9;
+const playing = () => !paused && ['train', 'walk', 'ward', 'open', 'grow'].includes(game.phase);
+const locked = () => document.pointerLockElement === canvas;
+// The mouse belongs to the game while you play: moving it looks around. Only Esc or Alt+Tab lets it go.
+// Browsers refuse to take it back for a second after Esc, so keep asking. Until then, moving the mouse still turns the view.
+let asking = 0;
+function capture(tries = 8) {
+  clearTimeout(asking);
+  if (!playing() || locked() || !document.hasFocus()) return;
+  const again = () => { if (tries > 0) asking = setTimeout(() => capture(tries - 1), 350); };
+  try { const r = canvas.requestPointerLock?.(); if (r?.catch) r.catch(again); else again(); } catch { again(); }
+}
+
+function pause(on, leaf = 'settings') {
+  if (on && !playing()) return;
+  paused = on; held.clear(); edge = 0; if (on) tremor.clear();
+  if (on) pausedAt = performance.now();
+  if (on) { ui.leaf(leaf); guideText(); }
+  ui.show('#pause', on);
+  if (on) document.exitPointerLock?.(); else capture();
+}
+const muteText = () => { ui.lit('#mute', !sound.muted); };
+const mute = () => { sound.toggle(); muteText(); };
+muteText();
+
+// Change the land: the old one is taken away first, so there is never memory for two
+function travel(i) {
+  if (i === road || !progress.open(i)) return; world.dispose(); // every way to another road comes through here, so a locked one stays shut
+  road = progress.last = i; progress.save();
+  world = makeWorld(scene, LEVELS[i]); game.enter(world, i); resize();
+}
+ui.sound = sound; let leaving = false;
+const over = (fn, wait) => { if (leaving) return; leaving = true; ui.wipe(() => { leaving = false; fn(); }, wait); }; // a change of scene, hidden behind the brush
+ui.on('#start .big', () => { sound.start(); ui.askName(); }); // first, whose slime is this?
+ui.named = () => { game.cry('yay', { wait: 0.1, urgent: true }); over(() => { title.end(); place(); ui.show('#call', false); ui.show('#start', false); ui.show('#hud', true); game.begin(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); capture(); }, 280); };
+const roads = () => ui.roads(progress, road, (i) => { if (i !== road) over(() => { travel(i); title.place(); step(1 / 60); draw(); roads(); }, 160); }); roads();
+addEventListener('storage', (e) => { if (e.key !== 'levels' && e.key !== 'best') return; progress.read(); if (title.on) roads(); }); // a road finished in another tab opens here too
+const home = () => over(() => { paused = false; for (const id of ['#pause', '#end', '#finale']) ui.show(id, false); game.leave(); title.start(); ui.show('#hud', false); ui.show('#start', true); roads(); step(1 / 60); }, 160);
+const depart = (i) => { travel(i); place(); game.begin(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); step(1 / 60); draw(); capture(); };
+ui.on('#leave', home);
+for (const b of ui.root.querySelectorAll('.go-shop')) b.addEventListener('click', () => { sound.start(); over(() => shop.open(), 120); });
+ui.on('#pause .big', () => pause(false));
+ui.on('#mute', mute);
+const flashText = () => { ui.lit('#flashes', game.flashes); };
+ui.on('#flashes', () => { game.flashes = !game.flashes; flashText(); }); flashText();
+// How far the view turns for the same movement of the hand. Remembered for next time.
+let sense = clamp(parseFloat(localStorage.getItem('sensitivity')) || 1, 0.2, 3);
+const slider = ui.$('#sense input'), senseText = () => { ui.$('#sense output').textContent = `${Math.round(sense * 100)}%`; };
+slider.value = sense; senseText();
+slider.addEventListener('input', () => { sense = +slider.value; senseText(); sound.notch(sense); localStorage.setItem('sensitivity', sense); });
+const guideText = () => { ui.lit('#guiding', ui.guiding); };
+ui.on('#guiding', () => { ui.guiding = !ui.guiding; localStorage.setItem('guide', ui.guiding ? '1' : '0'); guideText(); }); guideText();
+const shotText = () => { ui.lit('#shots', game.shots.on); };
+ui.on('#shots', () => { game.shots.on = !game.shots.on; game.shots.clear(); shotText(); }); shotText();
+ui.on('#retrain', () => over(() => { game.trained = false; paused = false; ui.show('#pause', false); depart(0); }, 60));
+ui.on('#end .big', () => over(() => { ui.show('#end', false); game.retry(); focus.copy(hero.position); capture(); }, 180));
+ui.on('#finale .big', () => over(() => depart(road + 1 < LEVELS.length ? road + 1 : road), 180));
+ui.on('#finale .alt', () => (road + 1 < LEVELS.length ? over(() => depart(road), 180) : home()));
+ui.$('#finale').addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) game.finale.skip(); });
+
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && playing()) e.preventDefault();
+  if (e.code === 'Tab' && (playing() || paused)) { e.preventDefault(); if (!e.repeat) pause(!paused, 'moves'); return; }
+  if (e.repeat) return;
+  if (e.code === 'KeyT') game.endTraining();
+  if (e.code === 'KeyM') mute();
+  if ((e.code === 'KeyP' || e.code === 'Escape') && performance.now() - pausedAt > 250) pause(!paused);
+  if (game.phase === 'boon' && /^(Digit|Numpad)[1-4]$/.test(e.code)) ui.choose(+e.code.at(-1) - 1);
+  if (game.phase === 'won' && !shop.isOpen && (e.code === 'Space' || e.code === 'Enter')) game.finale.skip();
+  if (!playing()) return;
+  if (game.intro.on) { held.add(e.code); return; } // the old spirit is not to be hurried
+  if (game.phase === 'grow') { held.add(e.code); if (e.code === 'Space' || e.code === 'Enter') game.skip(); return; } // walking keys must not cut the scene short
+  const act = { Space: 'jump', KeyJ: 'light', KeyK: 'heavy', KeyC: 'dash', ShiftLeft: 'dash', ShiftRight: 'dash', KeyE: 'eat', KeyQ: 'guard', KeyF: 'change' }[e.code];
+  if (act) want[act] = 0.16; // remembered for a moment, so early presses still count
+  held.add(e.code);
+});
+addEventListener('keyup', (e) => held.delete(e.code));
+addEventListener('blur', () => { if (playing()) pause(true); });
+document.addEventListener('pointerlockchange', () => { if (!locked() && playing()) pause(true); });
+addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('pointerdown', (e) => {
+  if (!playing()) return;
+  if (game.phase === 'grow' || game.intro.on) { game.skip(); if (!locked()) capture(); return; }
+  if (e.button === 2) { want.heavy = 0.16; return; }
+  if (e.button === 0) want.light = 0.16;
+  if (!locked()) capture();
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!playing() || game.theatre.locked || ((game.phase === 'grow' || game.intro.on) && game.shots.on)) return; // the scene has its own camera
+  const k = (locked() ? 0.0026 : 0.005) * sense, at = e.clientX / innerWidth;
+  edge = locked() ? 0 : at < 0.1 ? at / 0.1 - 1 : at > 0.9 ? (at - 0.9) / 0.1 : 0; // a loose cursor resting at the side keeps turning
+  view.yaw -= clamp(e.movementX, -200, 200) * k;
+  view.tilt = clamp(view.tilt + clamp(e.movementY, -200, 200) * k * 0.8, -0.1, 1.1);
+});
+canvas.addEventListener('pointerleave', () => { edge = 0; });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (playing()) view.wantDist = clamp(view.wantDist * Math.exp(e.deltaY * 0.001), 3.5, 13); }, { passive: false });
+
+/* ----------------------------------------------------------- simulation */
+
+let time = 0, camTime = 0, bossLift = 0.12;
+
+function step(dt, real = dt) {
+  time += dt;
+  shared.uTime.value = time;
+  if (shop.isOpen) { // trying things on: the journey waits where it is
+    shared.uHero.value.copy(hero.position); title.back = ['sash'].includes(shop.kind); title.fitting(real, time); outfit.update(real, time, game.flourish, { show: true }); game.flourish.update(real); game.bursts.update(real); world.update(dt); sound.update(dt, 0.5); return;
+  }
+  if (game.phase === 'title') { shared.uHero.value.copy(hero.position); title.update(dt, time); outfit.update(dt, time, game.flourish, { quiet: true }); game.update(dt); world.update(dt); sound.update(dt, 0.5); return; }
+  const st = game.stats, able = playing() && game.phase !== 'grow' && !game.intro.on && !game.echo.on && !game.theatre.locked && game.stun <= 0 && game.downFor <= 0 && !game.cine && !game.charge, p = hero.position;
+  for (const k in want) want[k] = game.echo.on || game.theatre.locked ? 0 : Math.max(0, want[k] - dt); // presses made during the last blow of a gate are not saved up
+  const wants = (k) => able && want[k] > 0, done = (k) => { want[k] = 0; };
+
+  const on = (...k) => (able && k.some((c) => held.has(c)) ? 1 : 0);
+  const fx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), fz = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown');
+  const len = Math.hypot(fx, fz), top = (on('ShiftLeft', 'ShiftRight') ? RUN : WALK) * st.speed * (hero.human ? 1.1 : 1);
+  const s = Math.sin(view.yaw), c = Math.cos(view.yaw); // yaw 0 looks along -Z
+  const wx = len ? (fx * c - fz * s) / len : 0, wz = len ? (-fx * s - fz * c) / len : 0;
+
+  // Fighting
+  if (wants('change')) { game.change(); done('change'); }
+  if (wants('eat') && game.eat()) done('eat');
+  if (wants('guard') && game.shelter()) done('guard');
+  if (wants('light')) { fight.press('L'); done('light'); }
+  if (wants('heavy')) { fight.press('H'); done('heavy'); }
+  game.dashLeft = Math.max(0, game.dashLeft - dt);
+  if (wants('dash') && game.dashLeft <= 0 && !fight.cur?.plunge) {
+    done('dash');
+    if (len) hero.heading = Math.atan2(wx, wz);
+    fight.dash(Math.sin(hero.heading), Math.cos(hero.heading)); game.dashLeft = st.dashWait; game.safe = Math.max(game.safe, 0.26);
+    sound.dash(); game.strokes.shade(p, hero.heading);
+    game.bursts.spray({ x: p.x, y: p.y + 0.3, z: p.z }, ['#fff6dc', '#d6f556'], 9, { speed: 2.5, up: 1.5, size: 0.07, life: 0.4 });
+  }
+  if (wants('jump') && body.grounded && !fight.cur?.plunge) { body.vy = JUMP; body.grounded = false; fight.cur = null; done('jump'); sound.jump(); game.cry('hop', { chance: 0.75 }); }
+  if (game.leap && body.grounded) { body.vy = game.leap; body.grounded = false; game.leap = 0; }
+  const forced = fight.update(dt, { x: wx, z: wz, len }, able || (game.theatre.locked && !game.charge));
+
+  // Movement
+  const slow = fight.busy ? 0.3 : 1, grip = body.grounded ? 12 : 5;
+  if (forced) { vel.x = forced.x; vel.z = forced.z; }
+  else {
+    const over = Math.hypot(vel.x, vel.z) > top * 1.5 ? 1.7 : 1; // shed the speed of a lunge quickly
+    vel.x = damp(vel.x, wx * top * slow, grip * over, dt); vel.z = damp(vel.z, wz * top * slow, grip * over, dt);
+  }
+  if (game.knock) { vel.x += game.knock.x; vel.z += game.knock.z; game.knock = null; }
+  if (game.cine) vel.set(0, 0, 0);
+  p.x += vel.x * dt; p.z += vel.z * dt;
+  const bump = (x, z, r) => { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 1e-4; if (d < r) { p.x = x + (dx / d) * r; p.z = z + (dz / d) * r; } };
+  for (const b of world.blockers) bump(b.x, b.z, b.r + 0.32);
+  bump(traveller.position.x, traveller.position.z, 0.75);
+  if (!fight.dashing && !fight.cur?.thrust && !game.cine) for (const q of game.spirits) if (q.solid && Math.abs(q.position.y - p.y) < 1) bump(q.position.x, q.position.z, q.def.radius + 0.3);
+  if (['ward', 'train'].includes(game.phase)) { // the fight holds you near him
+    const dx = p.x - traveller.position.x, dz = p.z - traveller.position.z, d = Math.hypot(dx, dz), far = game.phase === 'ward' ? 17 : 11;
+    if (d > far) { p.x -= (dx / d) * (d - far); p.z -= (dz / d) * (d - far); }
+  }
+
+  const ground = game.tide.floor(p.x, p.z);
+  if (body.grounded) p.y = game.road.land && Math.abs(p.y - ground) < 1.2 ? damp(p.y, ground, 22, dt) : ground; // banks and rising water are taken smoothly
+  else {
+    body.vy -= GRAVITY * (fight.cur?.air && body.vy < 0 ? 0.55 : 1) * dt; p.y += body.vy * dt;
+    if (p.y <= ground && body.vy < 0) { p.y = ground; hero.squash = clamp(-body.vy / 9, 0, 1); body.vy = 0; body.grounded = true; }
+  }
+  let turn = 0;
+  const speed = Math.hypot(vel.x, vel.z);
+  if (len && !fight.busy && !fight.dashing) { const d = turnBy(hero.heading, Math.atan2(wx, wz)) * (1 - Math.exp(-12 * dt)); hero.heading += d; turn = d / dt; }
+  if (fight.dashing) hero.slime.attackT = 0.12;
+
+  shared.uHero.value.copy(p);
+  const fighting = ['ward', 'walk', 'train'].includes(game.phase) && game.spirits.some((q) => q.alive);
+  hero.update(game.charge ? real : dt, time, { speed, turn, air: p.y - ground, vy: body.vy, gaping: fight.gulping, down: game.downFor > 0 || game.phase === 'lost' ? 1 : 0, fight: fighting, happy: ['open', 'boon', 'won', 'grow'].includes(game.phase), joy: game.morph?.done || game.finale.on || game.streak.glad ? 1 : 0, lookAt: null });
+  outfit.update(dt, time, game.flourish, { moving: speed });
+  if (hero.slime.landed && !hero.human && playing()) sound.bounce();
+  game.update(dt);
+  world.update(dt);
+  const old = ['ward', 'lost'].includes(game.phase) ? game.boss : null; sound.update(dt, fighting ? 0.55 + game.flow * 0.0045 : 0, fighting, old && { left: old.alive ? old.hp / old.max : 0, name: old.name });
+
+  // Camera. It runs on real time, so it keeps gliding while a hit holds still.
+  camTime += real; if (edge && !locked() && !game.morph) view.yaw -= edge * 2.4 * sense * real; const shots = game.shots; const eye = game.eye, his = eye !== p; if (shots.jump) { focus.x = eye.x; focus.z = eye.z; focus.y = eye.y + (hero.human || his ? 1.15 : 0.7); } shots.update(real, view.pitch); dt = real;
+  view.dist = damp(view.dist, view.wantDist + (game.boss?.alive ? 3.5 : 0) + game.view.dist, 4, dt);
+  if (view.tilt !== undefined) view.pitch = damp(view.pitch, view.tilt, 14, dt);
+  if (game.phase !== 'title') {
+    const k = game.morph && !shots.on ? 3.5 : game.theatre.grip ?? 8;
+    focus.x = damp(focus.x, eye.x, k, dt); focus.z = damp(focus.z, eye.z, k, dt);
+    focus.y = damp(focus.y, (his ? eye.y : Math.max(p.y * 0.75 + ground * 0.25, ground)) + (hero.human || his ? 1.15 : 0.95), k, dt);
+  }
+  const pitch = view.pitch + shots.pitch.x, dist = Math.max(3.1, view.dist * shots.dist.x), cp = Math.cos(pitch);
+  const yaw = view.yaw + game.view.yaw + shots.yaw.x;
+  camera.position.set(focus.x + Math.sin(yaw) * cp * dist, focus.y + Math.sin(pitch) * dist, focus.z + Math.cos(yaw) * cp * dist);
+  camera.position.y = Math.max(camera.position.y, terrainHeight(camera.position.x, camera.position.z) + 0.5);
+  bossLift = damp(bossLift, game.boss?.alive ? 1.3 : 0.12, 2, dt);
+  camera.lookAt(focus.x, focus.y + bossLift + shots.lift.x, focus.z);
+  if (game.shake > 0.004) { const q = game.shake * 0.35; camera.position.x += Math.sin(camTime * 71) * q; camera.position.y += Math.sin(camTime * 93) * q; }
+  camera.rotateZ(game.view.roll);
+  const fov = (camera.aspect < 1 ? 55 : 40) - (game.view.zoom ?? 0) + shots.fov.x; if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  game.intro.film(camera, real); game.finale.film(camera, real); camera.updateMatrixWorld();
+  ui.track(camera, game);
+}
+
+/* ------------------------------------------------------- size and frames */
+
+let quality = Math.min(1, (+localStorage.getItem('sharp') || 1) / 0.75), unfit = false; // start one step above what this computer settled on last time
+function resize() {
+  const budget = Math.sqrt(1.5e6 / (innerWidth * innerHeight)); // at most 1.5 million pixels
+  const ratio = Math.min(devicePixelRatio || 1, 1.5, budget) * quality;
+  const w = Math.max(1, Math.round(innerWidth * ratio)), h = Math.max(1, Math.round(innerHeight * ratio));
+  renderer.setSize(w, h, false);
+  finish.setSize(w, h);
+  camera.aspect = w / h;
+  camera.fov = camera.aspect < 1 ? 55 : 40;
+  camera.updateProjectionMatrix();
+  world.pollen.material.uniforms.uScale.value = h / (2 * Math.tan((camera.fov * Math.PI) / 360)) * 1.4;
+}
+addEventListener('resize', resize);
+
+const draw = () => { sunShadow.render(scene, hero.position); game.theatre.render(finish, scene, camera, view.dist); };
+
+// Lower the resolution if the machine cannot hold a smooth frame rate. If that does not
+// help, the limit is elsewhere (a capped display, say), so put the sharpness back.
+let last = performance.now(), pace = 1 / 60, since = 0, trial = null, rest = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (unfit) { unfit = false; resize(); } // changing size wipes the picture, so only ever just before a new one is drawn
+  const raw = (now - last) / 1000;
+  last = now;
+  if (raw <= 0) return;
+  const real = Math.min(raw, 0.05), dt = real * (paused ? 1 : game.pace(real)); // hits hold still for a beat, big moments slow down
+  if (!paused) { step(dt, real); tremor.update(real); }
+  draw();
+  if (raw > 0.25) return;
+  pace += (raw - pace) * 0.04;
+  rest -= raw; if (game.intro.on || game.echo.on || game.morph || game.theatre.locked) { since = 0; return; } // never in the middle of a scene: changing size makes the picture catch
+  since += raw;
+  if (since < 2.5) return;
+  if (trial && pace > trial.pace * 0.93) { quality = trial.quality; trial = null; rest = 30; since = 0; unfit = true; }
+  else if (pace > 1 / 50 && rest <= 0 && quality > 0.5) { trial = { pace, quality }; quality *= 0.75; since = 0; unfit = true; }
+  else { if (trial || quality === 1) localStorage.setItem('sharp', quality); trial = null; }
+}
+resize();
+step(1 / 60);
+game.warm(draw);
+requestAnimationFrame(frame);
+// Screens that need the cursor
+const freeCursor = () => { if (['boon', 'won', 'lost'].includes(game.phase) && locked()) document.exitPointerLock(); canvas.style.cursor = playing() ? 'none' : ''; requestAnimationFrame(freeCursor); };
+freeCursor(); game.resumed = () => capture();
+
+if (import.meta.env.DEV) window.lab = { tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, get quality() { return quality; }, get pace() { return pace; } };

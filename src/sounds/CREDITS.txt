@@ -1,0 +1,10 @@
+All of these are CC0 (free to use, no credit needed). Renamed from:
+squish1-4, bubble1-2, drop1-2: slime_04, 16, 15, 10; bubble_01, 02; splash_09, 10
+  "40 CC0 water / splash / slime SFX" by rubberduck, https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+pop1-2: pop1, pop3
+  "3 Pop Sounds" by wubitog, https://opengameart.org/content/3-pop-sounds
+wood1-3, deep1-2: wood_hit_05, 07; wood_misc_08; wood_hit_09, 08
+  "100 CC0 metal and wood SFX" by rubberduck, https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+
+hop1-2, yay1-3, yum1-2, ouch1-2, call1: cute_07, 08; 05, 01, 09; 02, 06; 10, 04; 03 (the slime's voice)
+  "80 CC0 creature SFX" by rubberduck, https://opengameart.org/content/80-cc0-creature-sfx
