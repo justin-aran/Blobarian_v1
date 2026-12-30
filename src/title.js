@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { footing, pathX, shared, terrainHeight, toon } from './paint.js';
 import { Ribbon } from './people.js';
 const { clamp, damp } = THREE.MathUtils;
+const WIDE = 3.9, TALL = 2.72, MIDDLE = 1.05; // the room the two of them need, in metres, and how high its middle is
 const FROM = 4, TO = -112, SPEED = 4.7, LEAP = 1.02, UP = 0.86, HIGH = 0.95, BEHIND = 2.35;
 const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -23,8 +24,15 @@ export class Title {
     this.place();
   }
   place() { this.z = FROM; this.yaw = null; this.traveller.ribbons.forEach((r) => { r.fresh = true; }); this.sash.fresh = true; }
+  // The part of the window the words leave free: under the name, beside the menu and over the controls. On a narrow window, between the name and the menu
+  free() {
+    if (this.room && this.t < this.look && this.room.w === innerWidth && this.room.h === innerHeight) return this.room; this.look = this.t + 0.5;
+    const box = (q) => document.querySelector(`#start ${q}`)?.getBoundingClientRect(), name = box('h1'), menu = box('.menu'), help = box('.help'), w = innerWidth, h = innerHeight; if (!name?.height || !menu?.height) return this.room ?? { l: 0, r: w, t: h * 0.25, b: h * 0.7, w, h };
+    const beside = w - menu.right > w * 0.4, top = name.bottom + 6, low = (beside ? (help?.height ? help.top : h * 0.9) : menu.top) - 4;
+    return (this.room = { l: beside ? menu.right + 10 : 0, r: w, t: top, b: Math.max(low, top + h * 0.2), w, h });
+  }
   end() {
-    if (!this.on) return; this.on = false;
+    if (!this.on) return; this.on = false; this.camera.clearViewOffset();
     this.band.visible = this.sash.mesh.visible = false; this.drops.forEach((d) => { d.visible = false; });
     if (this.traveller.staff) this.traveller.staff.visible = true;
     this.traveller.ribbons.forEach((r) => { r.fresh = true; }); this.hero.slime.joy = 0;
@@ -38,6 +46,7 @@ export class Title {
   wisps(p, n, size) { this.game.bursts.spray({ x: p.x, y: p.y + 0.1, z: p.z }, ['#e6cda0', '#fff0cf', '#d9b98a'], n, { speed: 0.9, up: 0.8, size, life: 0.75, gravity: 0.6, dz: 0.8, spread: 0.18 }); }
   // The wardrobe: the slime alone on the road, close up, on whichever side the window leaves free
   fit(on) {
+    if (on) this.camera.clearViewOffset();
     const { hero, traveller: tr } = this;
     if (on) { this.kept = { at: hero.position.clone(), heading: hero.heading, human: hero.human, tr: tr.root.visible, near: this.camera.near, fov: this.camera.fov }; hero.become(false); hero.wear({}); for (const p of hero.traits?.pieces ?? []) p.was = p.g.visible; this.trait(false); hero.position.set(pathX(0.5), footing(pathX(0.5), 0.5), 0.5); this.stand = hero.position.clone(); this.toy?.reset(); this.fitT = 0; }
     else if (this.kept) { this.toy?.reset(); this.hero.slime.show = null; hero.position.copy(this.kept.at); hero.heading = this.kept.heading; this.trait(true); this.game.dress(); this.kept = null; }
@@ -73,12 +82,12 @@ export class Title {
     const step = Math.floor(tr.phase / Math.PI); if (step !== this.step) { this.step = step; this.dust(tr.position, 6, 0.14); }
     for (const o of this.drops) { const q = (time * 1.5 + o.userData.i * 0.27) % 1, r = 0.48 + q * 0.2; o.position.set(o.userData.x * r * 1.3, o.userData.y * r - 0.05, 0.05); o.scale.setScalar(Math.sin(q * Math.PI)); }
 
-    // Camera: alongside and a little ahead, low, with sky above for the name
-    const tall = camera.aspect < 1, fov = tall ? 52 : 38, half = Math.tan((fov * Math.PI) / 360), dist = Math.max(5.4, 2.05 / (half * camera.aspect));
+    // Camera: alongside and a little ahead, low, and just far enough off that both fit in the free part of the window
+    const q = this.free(), fov = camera.aspect < 1 ? 52 : 38, half = Math.tan((fov * Math.PI) / 360), scale = Math.min((q.r - q.l) / WIDE, (q.b - q.t) / TALL), dist = clamp(q.h / (2 * half * scale), 4.6, 16);
     const mid = z + BEHIND * 0.5, fx = pathX(mid), fy = terrainHeight(fx, mid), a = this.yaw - Math.PI / 2 + 0.82;
     camera.position.set(fx + Math.sin(a) * dist, 0, mid + Math.cos(a) * dist);
     this.high = damp(this.high ?? 9, Math.max(fy + 1.25, terrainHeight(camera.position.x, camera.position.z) + 1.2), this.high === undefined ? 1e4 : 4, dt); camera.position.y = this.high;
-    camera.lookAt(fx, fy + 0.95 - dist * half * (tall ? 0.18 : 0.1), mid);
+    camera.lookAt(fx, fy + MIDDLE, mid); camera.setViewOffset(q.w, q.h, Math.round(q.w / 2 - (q.l + q.r) / 2), Math.round(q.h / 2 - (q.t + q.b) / 2), q.w, q.h);
     if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld(); view.dist = dist;
   }
