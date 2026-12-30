@@ -14,10 +14,23 @@ export const NEAR_TILE = 44; // metres covered by the near grass and the cut map
 export const sunDir = new THREE.Vector3(0.95, 0.5, -0.32).normalize();
 
 // Phones look the dabs up in a small picture; computers work them out
+const DABS = new Uint8Array(lite ? 65536 : 0);
 const dabs = () => {
-  const N = 256, d = new Uint8Array(N * N); let s = 7; for (let i = 0; i < d.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; d[i] = s >>> 24; }
+  const N = 256, d = DABS; let s = 7; for (let i = 0; i < d.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; d[i] = s >>> 24; }
   const t = new THREE.DataTexture(d, N, N, THREE.RedFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 };
+// The same dabs, looked up from here, for things that are one value for the whole picture
+const dab = (x, y) => {
+  const i = Math.floor(x), j = Math.floor(y); let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const at = (a, b) => DABS[(b & 255) * 256 + (a & 255)] / 255;
+  return (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g;
+};
+// How far a pool of sunlight reaches the hero. Must match sunPool in GLSL below
+export function poolAt(x, z) {
+  const t = shared.uTime.value, u = (x + t * 0.22) * 0.085 + 2, v = (z + t * 0.08) * 0.14 + 2, n = dab(u, v) * 0.55 + dab(u * 2.13 + 7.1, v * 2.13 + 7.1) * 0.29 + dab(u * 4.41 + 3.7, v * 4.41 + 3.7) * 0.16 + (dab(x * 1.9, z * 1.9) - 0.5) * 0.09;
+  return ss(0.495, 0.53, n);
+}
+// Phones: a painting of the ground from above, kept up to date a strip at a time (ground.js), so that grass and ground need not each work out the light. This many metres across, good to REACH from the middle
+export const SHEET = 80, REACH = 35;
 export const noiseGlsl = lite ? `uniform highp sampler2D uNoise;
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return textureLod(uNoise, (mod(i, 256.0) + f + 0.5) / 256.0, 0.0).x; }` : `float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -29,7 +42,7 @@ export const noiseGlsl = lite ? `uniform highp sampler2D uNoise;
 // Uniform objects shared by reference between all materials.
 export const shared = {
   uTime: { value: 0 },
-  ...(lite ? { uNoise: { value: dabs() } } : {}),
+  ...(lite ? { uNoise: { value: dabs() }, uSheet: { value: null }, uSheetAt: { value: new THREE.Vector2() }, uPool: { value: 1 } } : {}),
   uSun: { value: sunDir },
   uHero: { value: new THREE.Vector3() },
   uShadowMap: { value: null },
@@ -124,10 +137,10 @@ export const glsl = /* glsl */ `
     return 0.9 * sin(p.x * 0.045 + 1.0) * cos(p.y * 0.038) + 0.32 * sin(p.x * 0.11 + p.y * 0.07);
   }
 
-  float pathMask(vec2 p) { return smoothstep(1.35, 0.7, abs(p.x - pathX(p.y)) + (noise(p * 1.7) - 0.5) * 0.7); }
+  float pathEdge(vec2 p) { return smoothstep(1.35, 0.7, abs(p.x - pathX(p.y)) + (noise(p * 1.7) - 0.5) * 0.7); }
 
   // 1 in the light, 0 in a character's shadow
-  uniform sampler2D uShadowMap; uniform mat4 uShadowMatrix;
+  uniform ${lite ? 'highp ' : ''}sampler2D uShadowMap; uniform mat4 uShadowMatrix;
   float charShadow(vec3 w) {
     vec3 s = (uShadowMatrix * vec4(w, 1.0)).xyz * 0.5 + 0.5;
     if (any(lessThan(s.xy, vec2(0.01))) || any(greaterThan(s.xy, vec2(0.99))) || s.z > 1.0) return 1.0;
@@ -138,6 +151,10 @@ export const glsl = /* glsl */ `
     }
     return l * 0.25;
   }
+  ${lite ? `float charShadowAt(vec3 w) { // one look, for the corners of blades
+    vec3 s = (uShadowMatrix * vec4(w, 1.0)).xyz * 0.5 + 0.5; vec2 in_ = abs(s.xy - 0.5);
+    return max(in_.x, in_.y) > 0.49 || s.z > 1.0 ? 1.0 : step(s.z - 0.0009, textureLod(uShadowMap, s.xy, 0.0).x);
+  }` : ''}
 
   // Tree shadows: a capsule stretched away from the sun, broken up by gaps in the leaves
   // 1 where something stands between the camera and the player, so it can open up
@@ -178,23 +195,37 @@ export const glsl = /* glsl */ `
     float w = abs(length(p - uWard.xy) + rough * 2.0 - uWard.z);
     return mix(col, vec3(1.0, 0.92, 0.55), smoothstep(0.2, 0.1, w) * uWard.w);
   }
-  float sunMask(vec2 p) { return sunPool(p) * castShadow(p) * charShadow(vec3(p.x, max(terrainHeight(p), uWater) + 0.12, p.y)); }
+  ${lite ? `// On a phone. x: light through the trees and clouds, y: tone of the grass, z: path, w: tufts
+  uniform sampler2D uSheet; uniform vec2 uSheetAt; uniform float uPool;
+  bool onSheet(vec2 p) { vec2 d = abs(p - uSheetAt); return max(d.x, d.y) < ${REACH}.0; }
+  vec4 sheet(vec2 p) { return onSheet(p) ? textureLod(uSheet, p / ${SHEET}.0, 0.0) : vec4(sunPool(p), fbm(p * vec2(0.5, 0.7)), pathEdge(p), noise(p * 0.23 + 5.0)); }
+  float lightOn(float x, vec2 p, float y) { return x * charShadowAt(vec3(p.x, max(y, uWater) + 0.12, p.y)); }
+  float pathMask(vec2 p) { return onSheet(p) ? textureLod(uSheet, p / ${SHEET}.0, 0.0).z : pathEdge(p); }
+  float sunMask(vec2 p) { return lightOn(onSheet(p) ? textureLod(uSheet, p / ${SHEET}.0, 0.0).x : sunPool(p), p, terrainHeight(p)); }` : `float pathMask(vec2 p) { return pathEdge(p); }
+  float sunMask(vec2 p) { return sunPool(p) * castShadow(p) * charShadow(vec3(p.x, max(terrainHeight(p), uWater) + 0.12, p.y)); }`}
 `;
 
 export const hex = (h) => new THREE.Color(h);
 
-const toonVert = /* glsl */ `
+export const toonVert = /* glsl */ `
   varying vec3 vN; varying vec3 vW; varying vec3 vL; ${lite ? 'varying float vSunny;' : ''}
   uniform float uFlare, uPlantSway, uCloth;
   #ifdef SOUL
     uniform vec4 uMaw, uAt; uniform vec3 uOver; // uOver: the top of the way there. the mouth, and how far along the swallowing is; the body's foot, and how tall it is
   #endif
+  #ifdef WELD
+    attribute vec2 aPart; uniform vec4 uPieces[PIECES * 3], uPots[PAINTS * 5]; flat varying vec4 vPot0, vPot1, vPot2, vPot3, vPot4;
+  #endif
   ${glsl}
   void main() {
-    vL = position; ${lite ? 'vSunny = 0.25 + 0.75 * sunPool(uHero.xz);' : ''}
+    vL = position; ${lite ? 'vSunny = 0.25 + 0.75 * uPool;' : ''}
     mat4 place = modelMatrix;
     #ifdef USE_INSTANCING
       place = modelMatrix * instanceMatrix;
+    #endif
+    #ifdef WELD
+      int at_ = int(aPart.x + 0.5) * 3, pot_ = int(aPart.y + 0.5) * 5; place = transpose(mat4(uPieces[at_], uPieces[at_ + 1], uPieces[at_ + 2], vec4(0.0, 0.0, 0.0, 1.0)));
+      vPot0 = uPots[pot_]; vPot1 = uPots[pot_ + 1]; vPot2 = uPots[pot_ + 2]; vPot3 = uPots[pot_ + 3]; vPot4 = uPots[pot_ + 4];
     #endif
     vec3 p = position, n = normal;
     p.xz *= 1.0 + uFlare * clamp(-position.y * 2.5, 0.0, 1.0);
@@ -223,12 +254,30 @@ const toonVert = /* glsl */ `
   }
 `;
 
-const toonFrag = /* glsl */ `
+export const toonFrag = /* glsl */ `
   varying vec3 vN; varying vec3 vW; varying vec3 vL; ${lite ? 'varying float vSunny;' : ''}
-  uniform vec3 uShade, uLit, uGlow, uHem, uHemShade, uHemLit;
-  uniform float uTexture, uAlwaysLit, uFold, uWeave, uFlash, uDissolve, uEmit, uOpens;
+  uniform float uWeave, uDissolve, uOpens; uniform vec3 uHem, uHemShade, uHemLit;
+  #ifdef WELD // many pieces at once (weld.js): each brings its own paint along
+    flat varying vec4 vPot0, vPot1, vPot2, vPot3, vPot4;
+    #define uShade vPot0.xyz
+    #define uTexture vPot0.w
+    #define uLit vPot1.xyz
+    #define uAlwaysLit vPot1.w
+    #define uGlow vPot2.xyz
+    #define uFold vPot2.w
+    #define uSoul vPot3.xyz
+    #define uEmit vPot3.w
+    #define uSoulPale vPot4.xyz
+    #define uHemless step(3.0, vPot4.w)
+    #define uFlash (vPot4.w - 4.0 * step(3.0, vPot4.w))
+  #else
+    uniform vec3 uShade, uLit, uGlow; uniform float uTexture, uAlwaysLit, uFold, uEmit, uFlash;
+  #endif
   #ifdef SOUL
-    uniform vec3 uSoul, uSoulPale; uniform vec4 uAt; uniform float uGhost, uHemless;
+    #ifndef WELD
+      uniform vec3 uSoul, uSoulPale; uniform float uHemless;
+    #endif
+    uniform vec4 uAt; uniform float uGhost;
   #endif
   #ifdef FACE
     uniform sampler2D uFace, uEyes; uniform vec3 uFaceSize, uIris, uInk; uniform vec2 uGaze; uniform float uFrame;

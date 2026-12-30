@@ -1,6 +1,7 @@
 // The player: a small dew spirit that wears what it has swallowed, and can take a swordsman's shape.
 import * as THREE from 'three';
 import { glsl, shared, toon, footing } from './paint.js';
+import { few, lite } from './touch.js';
 import { tuft } from './head.js';
 import { Person, WANDERER } from './people.js';
 import { FLAVOURS } from './moves.js';
@@ -34,7 +35,7 @@ const bodyFrag = /* glsl */ `
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
     float brush = fbm(vL.xy * 7.0 + vL.z * 5.0) - 0.5, fres = 1.0 - max(dot(n, v), 0.0);
-    float sunny = 0.35 + 0.65 * charShadow(vW + n * 0.05) * (0.4 + 0.6 * sunPool(uHero.xz));
+    float sunny = 0.35 + 0.65 * charShadow(vW + n * 0.05) * (0.4 + 0.6 * ${lite ? 'uPool' : 'sunPool(uHero.xz)'});
     float ndl = dot(n, uSun) + brush * 0.25;
     vec3 col = mix(uDeep, uMid, smoothstep(-0.15, 0.05, n.y + brush * 0.5 + 0.1));
     // Light that has passed through gathers on the far side, low down
@@ -107,7 +108,7 @@ export class Slime {
     this.root = new THREE.Group();
     this.soft = new THREE.Group(); // squashes and stretches
     this.root.add(this.soft);
-    const g = new THREE.SphereGeometry(1, 64, 48), p = g.attributes.position;
+    const g = new THREE.SphereGeometry(1, few(64), few(48)), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { // a sitting drop: flat below, gently pointed above
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), up = Math.max(y, 0), low = Math.max(-y, 0);
       const w = R * (1 + 0.13 * low - 0.16 * up * up);
@@ -129,7 +130,7 @@ export class Slime {
     const blade = tuft([V(0, 0, 0.2), V(0.05, 0, 0.8), V(0.02, 0, 1.5), V(-0.16, 0, 2.15)], 0.17, 0.3, V(0, -1, 0.8));
     const stalk = tuft([V(0, 0, 0), V(0, 0, 0.6), V(0, 0, 1.2), V(0, 0, 1.6)], 0.15, 1, V(0, -1, 0.8));
     const head = new THREE.CylinderGeometry(0.52, 0.6, 0.85, 20, 4).rotateZ(Math.PI / 2).rotateX(Math.PI / 2).rotateY(Math.PI / 2).translate(0, 0, 1.75);
-    const cone = new THREE.ConeGeometry(0.62, 2.3, 30, 40), cp = cone.attributes.position;
+    const cone = new THREE.ConeGeometry(0.62, 2.3, few(30), few(40)), cp = cone.attributes.position;
     for (let i = 0; i < cp.count; i++) { const a = Math.atan2(cp.getX(i), cp.getZ(i)), f = 1 + 0.2 * Math.sin(a * 2 + cp.getY(i) * 7); cp.setX(i, cp.getX(i) * f); cp.setZ(i, cp.getZ(i) * f); }
     cone.rotateX(Math.PI / 2).translate(0, 0, 0.9); cone.computeVertexNormals();
     this.weapons = { blade: [blade], mallet: [stalk, head], drill: [cone] };

@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { toon, footing } from './paint.js';
 import { buildHead, FACE } from './head.js';
 import { fuse } from './fuse.js';
-import { lite } from './touch.js';
+import { weld } from './weld.js';
+import { few, lite } from './touch.js';
 import { Blend } from './motion.js';
 import { Swordplay, Trail, bladeShape, FORMS } from './blade.js';
 
@@ -15,7 +16,7 @@ const damp3 = (v, x, y, z, k, dt) => v.set(damp(v.x, x, k, dt), damp(v.y, y, k, 
 // Surface of revolution from [radius, y] pairs, smoothed, then squashed front to back.
 function lathe(points, depth = 1, segments = 22) {
   const c = new THREE.SplineCurve(points.map(([r, y]) => new THREE.Vector2(r, y)));
-  const g = new THREE.LatheGeometry(c.getPoints(points.length * 5), segments);
+  const g = new THREE.LatheGeometry(c.getPoints(points.length * (lite ? 3 : 5)), few(segments));
   g.scale(1, 1, depth);
   g.computeVertexNormals();
   return g;
@@ -104,7 +105,7 @@ export class Person {
       const knee = joint(hip, 0, -0.44, 0);
       add(knee, lathe([[0.02, 0.1], [0.135, 0.02], [0.155, -0.12], [0.125, -0.22], [0.05, -0.25]], 1), trousers);
       add(knee, lathe([[0.062, -0.2], [0.055, -0.32], [0.062, -0.42], [0.06, -0.47], [0.001, -0.48]], 1, 14), boots);
-      const foot = add(knee, new THREE.SphereGeometry(1, 14, 10), boots, 0, -0.45, 0.06);
+      const foot = add(knee, new THREE.SphereGeometry(1, few(14), few(10)), boots, 0, -0.45, 0.06);
       foot.scale.set(0.058, 0.045, 0.125);
       return { hip, knee, foot };
     });
@@ -122,7 +123,7 @@ export class Person {
         const k = i / 10, y = lerp(0.47, s > 0 ? 0.06 : 0.3, k), x = lerp(s * 0.07, -s * (s > 0 ? 0.1 : 0), k), r = radiusAt(y);
         pts.push(V(x, y, DEPTH * Math.sqrt(Math.max(r * r - x * x, 0)) + (s > 0 ? 0.012 : 0.004)));
       }
-      const strip = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.019, 6);
+      const strip = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), few(24), 0.019, few(6));
       add(chest, strip, trim);
     }
 
@@ -136,11 +137,11 @@ export class Person {
       add(elbow, new THREE.CircleGeometry(0.138, 20).rotateX(Math.PI / 2), cuff, 0, -0.165, 0);
       add(elbow, lathe([[0.034, -0.1], [0.028, -0.25]], 1, 10), skin);
       const hand = joint(elbow, 0, -0.28, 0);
-      add(hand, new THREE.SphereGeometry(1, 12, 10), skin).scale.set(0.028, 0.052, 0.042);
-      const thumb = add(hand, new THREE.CapsuleGeometry(0.0115, 0.04, 4, 8), skin, -s * 0.012, 0.004, 0.042);
+      add(hand, new THREE.SphereGeometry(1, few(12), few(10)), skin).scale.set(0.028, 0.052, 0.042);
+      const thumb = add(hand, new THREE.CapsuleGeometry(0.0115, 0.04, lite ? 2 : 4, few(8)), skin, -s * 0.012, 0.004, 0.042);
       thumb.rotation.x = -0.6;
       const fingers = [];
-      for (let i = 0; i < 4; i++) { const f = add(hand, new THREE.CapsuleGeometry(0.0115, 0.05 - Math.abs(i - 1.4) * 0.008, 4, 8), skin, 0, -0.06, 0.028 - i * 0.019); f.rotation.x = 0.1 - i * 0.07; fingers.push(f); }
+      for (let i = 0; i < 4; i++) { const f = add(hand, new THREE.CapsuleGeometry(0.0115, 0.05 - Math.abs(i - 1.4) * 0.008, lite ? 2 : 4, few(8)), skin, 0, -0.06, 0.028 - i * 0.019); f.rotation.x = 0.1 - i * 0.07; fingers.push(f); }
       return { shoulder, elbow, hand, s, fingers };
     });
 
@@ -149,7 +150,7 @@ export class Person {
     Object.assign(this, buildHead(head, look, { skin, hair, tie: scarf }));
     this.dress({ add, joint, chest, hips, mat, scarf, trim, boots, coat });
 
-    const wrap = add(chest, new THREE.TorusGeometry(0.082, 0.036, 10, 24), scarf, 0, 0.512, 0.008);
+    const wrap = add(chest, new THREE.TorusGeometry(0.082, 0.036, few(10), few(24)), scarf, 0, 0.512, 0.008);
     wrap.rotation.x = Math.PI / 2 - 0.16; wrap.scale.set(1.12, 1, 1.25);
     const knot = joint(chest, 0.05, 0.5, -0.1);
     const flat = toon({ shade: look.scarf[0], lit: look.scarf[1], glow: '#ff6a3a', side: THREE.DoubleSide, texture: 0 });
@@ -189,6 +190,7 @@ export class Person {
     if (lite) fuse(this.root, [this.staff, this.hang, this.beard, look.sword ? [...this.legs.map((l) => l.foot), ...this.arms.flatMap((a) => a.fingers)] : null]);
     this.root.traverse((o) => o.layers.enable(1)); // casts shadows
     this.ribbons.forEach((r) => r.mesh.layers.enable(1));
+    if (lite) { const all = this.gather(); weld(this.root); this.paints = [...new Set(all)]; }
     this.root.scale.set((look.tall ?? 1) * (look.slim ?? 1), look.tall ?? 1, (look.tall ?? 1) * (look.slim ?? 1));
     scene.add(this.root);
     if (this.trail) { this.ribbons.push(this.trail); scene.add(this.trail.mesh); } // comes and goes with the ribbons, but casts no shadow
@@ -200,7 +202,7 @@ export class Person {
   // Everything worn or carried
   dress({ add, joint, chest, hips, mat, scarf, trim, boots, coat }) {
     const { look, legs, arms } = this, wrap = mat('wrap', { texture: 0.4 }), gold = mat('hem', { texture: 0.2 });
-    const ring = (p, r, y, m, t = 0.009, depth = 1) => { const o = add(p, new THREE.TorusGeometry(r, t, 6, 20).rotateX(Math.PI / 2), m, 0, y, 0); o.scale.z = depth; o.rotation.set(Math.sin(y * 90) * 0.12, 0, Math.cos(y * 70) * 0.12); return o; };
+    const ring = (p, r, y, m, t = 0.009, depth = 1) => { const o = add(p, new THREE.TorusGeometry(r, t, lite ? 4 : 6, few(20)).rotateX(Math.PI / 2), m, 0, y, 0); o.scale.z = depth; o.rotation.set(Math.sin(y * 90) * 0.12, 0, Math.cos(y * 70) * 0.12); return o; };
     for (const { elbow } of arms) for (const y of [-0.2, -0.214, -0.228, -0.242]) ring(elbow, 0.031, y, wrap, 0.0085);
     for (const { knee } of legs) { for (const y of [-0.262, -0.284, -0.306, -0.328, -0.35, -0.372]) ring(knee, 0.056, y, wrap, 0.0155); ring(knee, 0.064, -0.42, trim, 0.012); }
     // Rope belt over the sash, with a knot
@@ -220,12 +222,12 @@ export class Person {
       }
       // Strap that carries the sword
       const pts = []; for (let i = 0; i <= 12; i++) { const k = i / 12; pts.push(V(lerp(0.15, -0.165, k), lerp(0.445, 0.07, k), 0.052 + 0.115 * Math.sin(Math.PI * (0.18 + k * 0.66)))); }
-      add(chest, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.013, 6), boots);
+      add(chest, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), few(28), 0.013, few(6)), boots);
     } else {
       // Short travelling cape, beads, and a wooden pack with a rolled mat
       const cape = mat('trousers', { fold: 1, texture: 0.5, side: THREE.DoubleSide, hem: { y: 0.235, height: 0.075, count: 24, shade: look.hem[0], lit: look.hem[1] } });
       add(chest, lathe([[0.075, 0.53], [0.17, 0.485], [0.262, 0.41], [0.3, 0.32], [0.325, 0.225]], 0.78, 34), cape);
-      for (let i = 0; i < 17; i++) { const a = (i / 16 - 0.5) * 3.0; add(chest, new THREE.SphereGeometry(i === 8 ? 0.024 : 0.0165, 10, 8), i === 8 ? scarf : boots, Math.sin(a) * 0.115, 0.5 - Math.cos(a) * 0.17, 0.13 + Math.cos(a) * 0.115); }
+      for (let i = 0; i < 17; i++) { const a = (i / 16 - 0.5) * 3.0; add(chest, new THREE.SphereGeometry(i === 8 ? 0.024 : 0.0165, few(10), few(8)), i === 8 ? scarf : boots, Math.sin(a) * 0.115, 0.5 - Math.cos(a) * 0.17, 0.13 + Math.cos(a) * 0.115); }
       const pack = joint(chest, 0, 0.2, -0.3), wood = toon({ shade: '#6a4334', lit: '#ffc488', texture: 0.6 });
       add(pack, new THREE.BoxGeometry(0.34, 0.44, 0.19), wood);
       for (const y of [-0.2, 0, 0.2]) add(pack, new THREE.BoxGeometry(0.355, 0.022, 0.205), trim, 0, y, 0);

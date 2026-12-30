@@ -1,5 +1,7 @@
 // The spirits: masked robes that rise from the grass. Also their orbs, and paint-dab bursts.
 import * as THREE from 'three';
+import { few, lite } from './touch.js';
+import { weld } from './weld.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { footing, shared, terrainHeight, toon } from './paint.js';
 import { FLAVOURS } from './moves.js';
@@ -40,7 +42,7 @@ function shape(kind) {
   if (shapes[kind]) return shapes[kind];
   if (kind === 'eater') return (shapes[kind] = fish(shape('boss')));
   const turn = (pts, depth = 1, seg = 26) => {
-    const g = new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(26), seg);
+    const g = new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(few(26)), few(seg));
     return g.scale(1, 1, depth);
   };
   const wide = kind === 'carrier' ? 1.2 : kind === 'brute' ? 1.3 : kind === 'boss' ? 1.15 : 1;
@@ -53,7 +55,7 @@ function shape(kind) {
     p.setX(i, p.getX(i) * f); p.setZ(i, p.getZ(i) * f);
   }
   robe.computeVertexNormals();
-  const hood = new THREE.SphereGeometry(0.205, 24, 18).scale(1, 1.18, 1.05).translate(0, 1.33, -0.03);
+  const hood = new THREE.SphereGeometry(0.205, few(24), few(18)).scale(1, 1.18, 1.05).translate(0, 1.33, -0.03);
   const c = V(0, 1.3, 0);
   const tails = [tuft([V(0, 1.5, -0.02), V(0, 1.66, -0.14), V(0, 1.64, -0.32), V(0.03, 1.5, -0.46)], 0.085, 0.8, c)];
   if (kind === 'boss') for (const s of [-1, 1]) tails.push(tuft([V(s * 0.14, 1.2, -0.12), V(s * 0.3, 1.1, -0.3), V(s * 0.34, 0.75, -0.5), V(s * 0.42, 0.35, -0.75)], 0.09, 0.5, c));
@@ -68,7 +70,7 @@ function shape(kind) {
   }
   mask.computeVertexNormals();
 
-  const bit = (x, y, rx, ry, tilt, z = 0.068) => new THREE.SphereGeometry(1, 12, 8).scale(rx, ry, 0.017).rotateZ(tilt).translate(x * wide, y, z);
+  const bit = (x, y, rx, ry, tilt, z = 0.068) => new THREE.SphereGeometry(1, few(12), few(8)).scale(rx, ry, 0.017).rotateZ(tilt).translate(x * wide, y, z);
   const eyes = mergeGeometries([-1, 1].map((s) => bit(s * 0.063, 0.022, 0.034, 0.0135, s * 0.36, 0.064)));
   const paintBits = [-1, 1].map((s) => bit(s * 0.066, 0.078, 0.046, 0.0125, s * 0.5, 0.062));
   paintBits.push(bit(0, 0.14, 0.012, 0.036, 0, 0.055), bit(0, -0.112, 0.045, 0.009, 0, 0.066));
@@ -201,7 +203,7 @@ export class Spirit {
     for (const m of this.paints) { const u = m.uniforms; u.uSoul.value.set(ink.includes(m) ? f.deep : m === this.body ? f.colour : f.pale); u.uSoulPale.value.set(ink.includes(m) ? f.colour : m === this.body ? f.pale : '#ffffff'); }
     this.body.uniforms.uHemless.value = 1; this.ghost = 0; this.eyes = this.face.children[1];
     this.ring = new THREE.Mesh(haloGeo, halo(d.flavour)); this.ring.position.y = k === 'eater' ? 0.5 : 0.62; this.ring.visible = false; this.root.add(this.ring);
-    this.setDissolve(1); for (const m of this.paints) m.uniforms.uOpens.value = 1; scene.add(this.root); // opens up when it stands between the camera and you
+    this.setDissolve(1); for (const m of this.paints) m.uniforms.uOpens.value = 1; if (lite) this.skin = weld(this.root, [this.umbrella]); scene.add(this.root); // opens up when it stands between the camera and you
   }
   get alive() { return !this.gone && !['die', 'daze', 'pulled'].includes(this.state); }
   get solid() { return this.alive && this.state !== 'dive' && !(this.state === 'approach' && this.under > 0.5) && this.state !== 'thrown' && (this.state !== 'rise' || this.t > 0.5); }
@@ -416,7 +418,7 @@ export class Spirit {
   remove() {
     if (this.gone) return;
     this.gone = true; this.mark = null; this.scene.remove(this.root); if (this.debris) this.scene.remove(this.debris.u);
-    this.paints.forEach((m) => m.dispose());
+    this.paints.forEach((m) => m.dispose()); this.skin?.forEach((m) => m.dispose());
   }
 }
 

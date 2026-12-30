@@ -195,14 +195,15 @@ export class UI {
   fed(at, n, f, camera) { const v = at.project(camera), e = document.createElement('div'); if (v.z > 1) return; e.className = 'fed'; e.style.cssText = `left:${((v.x + 1) / 2 * innerWidth).toFixed()}px;top:${((1 - v.y) / 2 * innerHeight).toFixed()}px;--c:${f.pale}`; e.textContent = `+${n}`; this.$('#hud').append(e); setTimeout(() => e.remove(), 950); }
 
   // Things that follow the world: the swallow prompt, and arrows to whatever is out of view
+  size() { this.W = innerWidth; this.H = innerHeight; } // asking the page for these in the middle of a frame makes it lay itself out again
   track(camera, game) {
-    const W = innerWidth, H = innerHeight, v = this.v, at = (p, y) => v.set(p.x, p.y + y, p.z).project(camera);
-    const s = this.morsel, box = this.$('#prompt');
-    box.hidden = !s;
-    if (s) { at(s.position, 1.9 * s.def.size); box.style.left = `${(v.x + 1) * W / 2}px`; box.style.top = `${Math.max(150, (1 - v.y) * H / 2)}px`; }
-    const f = game.target, foe = this.$('#foe'), see = f && f.alive && !f.def.boss && !game.cine; this.set('foe', !!see, (y) => { foe.hidden = !y; });
-    if (see) { at(f.position, 2.0 * f.def.size); foe.style.transform = `translate(${(v.x + 1) * W / 2 - 40}px, ${(1 - v.y) * H / 2}px)`; this.fill.foe.style.transform = `scaleX(${Math.max(0, f.hp / f.max)})`; this.fill.guard.parentNode.hidden = !f.def.poise; this.fill.guard.style.transform = `scaleX(${f.state === 'open' ? 0 : Math.max(0, f.poise / (f.def.poise || 1))})`; }
-    if (!this.$('#react').hidden) { at(game.hero.position, 2.1); const e = this.$('#react'); e.style.left = `${(v.x + 1) * W / 2}px`; e.style.top = `${Math.max(170, (1 - v.y) * H / 2)}px`; }
+    const W = this.W ?? innerWidth, H = this.H ?? innerHeight, v = this.v, hide = (e, y) => { if (e.hidden !== y) e.hidden = y; }, at = (p, y) => v.set(p.x, p.y + y, p.z).project(camera);
+    const s = this.morsel, box = (this.box ??= this.$('#prompt'));
+    hide(box, !s);
+    if (s) { at(s.position, 1.9 * s.def.size); box.style.translate = `${(v.x + 1) * W / 2}px ${Math.max(150, (1 - v.y) * H / 2)}px`; }
+    const f = game.target, foe = (this.foe_ ??= this.$('#foe')), see = f && f.alive && !f.def.boss && !game.cine; this.set('foe', !!see, (y) => { foe.hidden = !y; });
+    if (see) { at(f.position, 2.0 * f.def.size); foe.style.transform = `translate(${(v.x + 1) * W / 2 - 40}px, ${(1 - v.y) * H / 2}px)`; this.fill.foe.style.transform = `scaleX(${Math.max(0, f.hp / f.max)})`; hide(this.fill.guard.parentNode, !f.def.poise); this.fill.guard.style.transform = `scaleX(${f.state === 'open' ? 0 : Math.max(0, f.poise / (f.def.poise || 1))})`; }
+    const cry = (this.cry ??= this.$('#react')); if (!cry.hidden) { at(game.hero.position, 2.1); cry.style.translate = `${(v.x + 1) * W / 2}px ${Math.max(170, (1 - v.y) * H / 2)}px`; }
     let i = 0;
     const point = (p, old) => {
       at(p, 1);
@@ -210,12 +211,12 @@ export class UI {
       if (i >= this.arrows.length || (!behind && Math.abs(v.x) < 0.96 && Math.abs(v.y) < 0.96)) return;
       let x = behind ? -v.x : v.x, y = behind ? -Math.abs(v.y) - 0.3 : v.y;
       const k = Math.min(0.9 / Math.max(Math.abs(x), 1e-3), 0.72 / Math.max(Math.abs(y), 1e-3)); x *= k; y *= k;
-      const e = this.arrows[i++]; e.hidden = false; e.classList.toggle('old', !!old);
-      e.style.left = `${(x + 1) * W / 2}px`; e.style.top = `${(1 - y) * H / 2}px`; e.style.rotate = `${Math.atan2(-y * H, x * W)}rad`;
+      const e = this.arrows[i++]; hide(e, false); e.classList.toggle('old', !!old);
+      e.style.translate = `${(x + 1) * W / 2}px ${(1 - y) * H / 2}px`; e.style.rotate = `${Math.atan2(-y * H, x * W)}rad`;
     };
     if (game.phase === 'ward' || game.phase === 'walk') point(game.traveller.position, true);
     if (game.phase === 'ward' || game.phase === 'walk') for (const q of game.spirits) if (q.alive) point(q.position);
-    while (i < this.arrows.length) this.arrows[i++].hidden = true;
+    while (i < this.arrows.length) hide(this.arrows[i++], true);
   }
 
   // Cards drop in one after another. When one is taken, it jumps to the middle and the others fall away

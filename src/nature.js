@@ -27,7 +27,6 @@ const LEAVES = {
 const DUSK = [['#10404c', '#216a66', '#9ac46a', '#ffe59a'], ['#14444a', '#2f7d66', '#b4cf5e', '#ffe9a4'], ['#5a2150', '#b4477e', '#ffa3b4', '#ffe4cc']];
 
 function foliageMesh(dabs, wet) {
-  if (lite) dabs = dabs.filter((d, i) => i % 9 < 5).map((d) => ({ ...d, r: [d.r[0], d.r[1], d.r[2] * 1.28, d.r[3]] })); // fewer, bigger dabs
   const n = dabs.length, geo = quad();
   const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), rnd = new Float32Array(n * 4), kind = new Float32Array(n);
   dabs.forEach((d, i) => { pos.set(d.p, i * 3); nrm.set(d.n, i * 3); rnd.set(d.r, i * 4); kind[i] = d.k; });
@@ -86,14 +85,22 @@ function foliageMesh(dabs, wet) {
       }
     `,
   }));
-  m.frustumCulled = false;
+  if (lite) { // so that trees out of view cost nothing
+    const box = new THREE.Box3(), v = new THREE.Vector3(); for (const d of dabs) box.expandByPoint(v.set(...d.p)); geo.boundingSphere = box.expandByScalar(1.2).getBoundingSphere(new THREE.Sphere());
+  } else m.frustumCulled = false;
   return m;
+}
+// Fewer, bigger dabs, fewest on trees nobody comes near; and the wood parted into stretches along the road
+const REACH = 26, plot = (z) => Math.round(z / 40);
+function thinned(dabs) {
+  const plots = new Map(); dabs.forEach((d, i) => { const far = Math.abs(d.p[0] - pathX(d.p[2])) > REACH; if (i % 9 >= (far ? 3 : 5)) return; const k = plot(d.p[2]); if (!plots.has(k)) plots.set(k, []); plots.get(k).push({ ...d, r: [d.r[0], d.r[1], d.r[2] * (far ? 1.62 : 1.28), d.r[3]] }); });
+  return [...plots.values()];
 }
 
 function limb(points, r0, r1) {
-  const c = new THREE.CatmullRomCurve3(points), seg = 14, g = new THREE.TubeGeometry(c, seg, 1, 9), p = g.attributes.position;
+  const c = new THREE.CatmullRomCurve3(points), seg = lite ? 6 : 14, round = lite ? 5 : 9, g = new THREE.TubeGeometry(c, seg, 1, round), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const t = Math.floor(i / 10) / seg, q = c.getPointAt(t), r = THREE.MathUtils.lerp(r0, r1, t) * (1 + 0.8 * Math.exp(-t * 14) * (r0 > 0.12 ? 1 : 0));
+    const t = Math.floor(i / (round + 1)) / seg, q = c.getPointAt(t), r = THREE.MathUtils.lerp(r0, r1, t) * (1 + 0.8 * Math.exp(-t * 14) * (r0 > 0.12 ? 1 : 0));
     p.setXYZ(i, q.x + (p.getX(i) - q.x) * r, q.y + (p.getY(i) - q.y) * r, q.z + (p.getZ(i) - q.z) * r);
   }
   g.computeVertexNormals();
@@ -143,7 +150,7 @@ function bush(kindName, x, z, s, rand, out) {
 /* -------------------------------------------------------------- flowers */
 
 function makeFlowers() {
-  const N = 5200, rand = seeded(31), geo = quad(), off = new Float32Array(N * 2), rnd = new Float32Array(N * 4);
+  const N = lite ? 2800 : 5200, rand = seeded(31), geo = quad(), off = new Float32Array(N * 2), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) { off[i * 2] = rand() * NEAR_TILE; off[i * 2 + 1] = rand() * NEAR_TILE; for (let k = 0; k < 4; k++) rnd[i * 4 + k] = rand(); }
   geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 2));
   geo.setAttribute('aRnd', new THREE.InstancedBufferAttribute(rnd, 4));
@@ -379,8 +386,12 @@ export function makeNature(level) {
     const z = rand() * 185 - 145, x = clear(rand() * 80 - 40, z, 3.6);
     if (Math.hypot(x, z) > 5) bush(rand() < 0.12 ? 'maple' : rand() < 0.5 ? 'pine' : 'broad', x, z, 0.45 + rand() * 0.5, rand, out);
   }
-  group.add(foliageMesh(out.dabs, wet));
-  group.add(new THREE.Mesh(mergeGeometries(out.wood), toon({ opens: 1, shade: '#4a3040', lit: '#f5b98a', texture: 0.7, alwaysLit: 1 })));
+  const bark = toon({ opens: 1, shade: '#4a3040', lit: '#f5b98a', texture: 0.7, alwaysLit: 1 });
+  if (lite) {
+    const plots = new Map(); let paint; for (const l of thinned(out.dabs)) { const m = foliageMesh(l, wet); m.material = paint ??= m.material; m.renderOrder = 1; group.add(m); }
+    for (const w of out.wood) { w.computeBoundingBox(); const k = plot(w.boundingBox.min.z); if (!plots.has(k)) plots.set(k, []); plots.get(k).push(w); }
+    for (const l of plots.values()) group.add(new THREE.Mesh(mergeGeometries(l), bark));
+  } else group.add(foliageMesh(out.dabs, wet), new THREE.Mesh(mergeGeometries(out.wood), bark));
   group.add(makeLandmarks(out, wet), makeFlowers(), makeWings(), makeWind());
   return { group, blockers: out.blockers, casters: out.casters, lamps: out.lamps, bell: out.bell, move: out.move };
 }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { shared, sunDir } from './paint.js';
 import { lite } from './touch.js';
 
-const HALF = 4.5, SIZE = lite ? 1024 : 1536, RANGE = 30;
+const HALF = 4.5, SIZE = lite ? 768 : 1536, RANGE = 30;
 
 export class SunShadow {
   constructor(renderer) {
@@ -17,7 +17,6 @@ export class SunShadow {
     shared.uShadowMap.value = this.target.depthTexture;
   }
   render(scene, centre) {
-    if (lite && (this.skip = !this.skip) === false) return; // on a phone, thirty times a second is plenty
     const c = this.camera, r = this.renderer;
     c.position.copy(centre).addScaledVector(sunDir, RANGE / 2);
     c.position.y += 0.9;

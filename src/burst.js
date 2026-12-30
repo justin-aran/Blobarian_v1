@@ -3,6 +3,7 @@
 // Nothing of the world is on the stage, so no wall, tree, bank or water can ever get in the way.
 // Everything here runs on real time and is a smooth function of it, so it looks the same at any frame rate.
 import * as THREE from 'three';
+import { lite } from './touch.js';
 import { toon } from './paint.js';
 import { BLOW, END, HUSH, SCENES, ease, hill, ring } from './scenes.js';
 
@@ -177,6 +178,10 @@ export class Theatre {
     const u = (this.u = { uT: f(), uK: f(), uR: f(), uHigh: f(), uMan: f(), uQuiet: f(), uRun: f(), uFast: f(), uDeep: c(), uMid: c(), uLight: c(), uWarm: c(), uFwd: v(), uAim: v(), uFoot: v(), uAt: v(), uBeat: { value: new THREE.Vector4(-1, -1, -1, -1) } });
     this.places = Array.from({ length: PLACES }, (_, i) => new THREE.ShaderMaterial({ defines: { KIND: i }, uniforms: u, vertexShader: backVert, fragmentShader: backFrag, depthTest: false, depthWrite: false }));
     this.back = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), this.places[0]);
+    if (lite) {
+      this.low = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); this.easel = new THREE.Mesh(this.back.geometry, this.places[0]); this.easel.frustumCulled = false; this.easel.layers.set(LAYER);
+      this.print = new THREE.ShaderMaterial({ uniforms: { tLow: { value: this.low.texture }, uOne: { value: new THREE.Vector2(1, 1) } }, vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.99999, 1.0); }', fragmentShader: 'uniform sampler2D tLow; uniform vec2 uOne; void main() { gl_FragColor = texture2D(tLow, gl_FragCoord.xy * uOne); }', depthTest: false, depthWrite: false }); this.places.push(this.print);
+    }
     this.back.frustumCulled = false; this.back.renderOrder = -1000; this.back.visible = false; this.back.layers.set(LAYER); game.scene.add(this.back);
     this.lens = new THREE.PerspectiveCamera(36, 1, 0.1, 400); this.props = props(game.scene);
     this.on = null; this.act = null; this.seen = []; this.eye = null; this.mid = new THREE.Vector3(); this.spot = new THREE.Vector3(); this.from = new THREE.Vector3();
@@ -374,7 +379,11 @@ export class Theatre {
     const full = o.whole && o.cut < 0; if (!full) { u.uStage.value = -1; const undo = this.dressed(false); finish.render(scene, camera, focus); undo(); }
     const keep = [u.uTint.value.clone(), u.uLift.value.clone(), u.uDark.value, u.uHurt.value, u.uInk.value, u.uImpact.value, u.uBurst.value], lens = this.lens, clear = finish.renderer.autoClear;
     if (o.id === 'cine') u.uTint.value.set(0.86, 0.92, 1.06); else u.uTint.value.set(1, 1, 1); u.uLift.value.set(0, 0, 0); u.uDark.value = u.uHurt.value = u.uInk.value = u.uImpact.value = u.uBurst.value = 0; u.uStage.value = 1; lens.layers.set(LAYER); this.back.visible = true;
-    const undo = this.dressed(true); finish.render(scene, lens, 500, !full); undo();
+    const undo = this.dressed(true);
+    if (lite) { // the places are the costliest paint in the game, and soft: at half the size nobody sees the difference
+      const r = finish.renderer, W = finish.main.width, H = finish.main.height; this.low.setSize(W >> 1, H >> 1); this.easel.material = this.back.material; lens.updateMatrixWorld(); r.setRenderTarget(this.low); r.render(this.easel, lens); this.print.uniforms.uOne.value.set(1 / W, 1 / H); this.back.material = this.print;
+    }
+    finish.render(scene, lens, 500, !full); undo();
     this.back.visible = false; finish.renderer.autoClear = clear; u.uTint.value.copy(keep[0]); u.uLift.value.copy(keep[1]); [u.uDark.value, u.uHurt.value, u.uInk.value, u.uImpact.value, u.uBurst.value] = keep.slice(2); u.uStage.value = 0;
   }
 }

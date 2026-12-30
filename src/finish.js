@@ -45,14 +45,14 @@ export class Finish {
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: {
         ...(lite ? { uNoise: shared.uNoise } : {}),
-        tMap: { value: this.main.texture }, tDepth: { value: this.main.depthTexture }, tSoft: { value: this.a.texture }, tRays: { value: this.rays.texture }, uPaint: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGloom: { value: new THREE.Vector3(0, 1, 0) }, uMist: { value: new THREE.Vector3() }, uLift: { value: new THREE.Vector3() }, uDark: { value: 0 }, uHurt: { value: 0 }, uInk: { value: 0 }, uImpact: { value: 0 }, uLines: { value: 0 }, uSeed: { value: 0 }, uBurst: { value: 0 }, uBurstAt: { value: 5 }, uBurstCol: { value: new THREE.Color('#e8643a') },
+        tMap: { value: this.main.texture }, tDepth: { value: this.main.depthTexture }, tSoft: { value: this.a.texture }, tRays: { value: this.rays.texture }, uPaint: { value: 1 }, uFine: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGloom: { value: new THREE.Vector3(0, 1, 0) }, uMist: { value: new THREE.Vector3() }, uLift: { value: new THREE.Vector3() }, uDark: { value: 0 }, uHurt: { value: 0 }, uInk: { value: 0 }, uImpact: { value: 0 }, uLines: { value: 0 }, uSeed: { value: 0 }, uBurst: { value: 0 }, uBurstAt: { value: 5 }, uBurstCol: { value: new THREE.Color('#e8643a') },
         uStage: { value: 0 }, uShape: { value: 0 }, uWax: { value: 0 }, uCut: { value: 0 }, uSlant: { value: 0 }, uMidst: { value: new THREE.Vector2(0.5, 0.5) }, uRim: { value: new THREE.Color() },
         uSize: { value: new THREE.Vector2() }, uSunAt: { value: new THREE.Vector3() }, uNear: { value: 0.1 }, uFar: { value: 1 }, uFocus: { value: 6 },
       },
       vertexShader: vert, depthTest: false, depthWrite: false, transparent: true,
       fragmentShader: /* glsl */ `
         varying vec2 vUv;
-        uniform sampler2D tMap, tDepth, tSoft, tRays; uniform float uPaint, uDark, uHurt, uInk, uImpact, uLines, uSeed, uBurst, uBurstAt; uniform vec3 uBurstCol, uTint, uLift, uGloom, uMist; uniform vec2 uSize; uniform vec3 uSunAt; uniform float uNear, uFar, uFocus;
+        uniform sampler2D tMap, tDepth, tSoft, tRays; uniform float uPaint, uFine, uDark, uHurt, uInk, uImpact, uLines, uSeed, uBurst, uBurstAt; uniform vec3 uBurstCol, uTint, uLift, uGloom, uMist; uniform vec2 uSize; uniform vec3 uSunAt; uniform float uNear, uFar, uFocus;
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         ${noiseGlsl}
         ${MASK}
@@ -96,9 +96,9 @@ export class Finish {
           col = 1.0 - (1.0 - col) * (1.0 - vec3(1.0, 0.62, 0.28) * smoothstep(0.0, 0.6, halo) * (0.25 + 0.6 * uDark));
           float corner = length((vUv - 0.5) * vec2(1.0, 0.85));
           col *= 1.0 - smoothstep(0.35, 0.8, corner) * 0.45 * uDark;
-          col = mix(col, vec3(0.80, 0.12, 0.16), smoothstep(0.32, 0.75, corner + (noise(vUv * 9.0) - 0.5) * 0.12) * uHurt);
+          if (uHurt > 0.0) col = mix(col, vec3(0.80, 0.12, 0.16), smoothstep(0.32, 0.75, corner + (noise(vUv * 9.0) - 0.5) * 0.12) * uHurt);
           vec3 paper = vec3(0.97, 0.93, 0.82), sumi = vec3(0.10, 0.08, 0.16);
-          float tone = dot(lamp, vec3(0.3, 0.59, 0.11)) + (noise(vUv * uSize / 26.0) - 0.5) * 0.14;
+          float tone = dot(lamp, vec3(0.3, 0.59, 0.11)) + (${lite ? 'uInk + uImpact > 0.0 ? noise(vUv * uSize / 26.0) : 0.5' : 'noise(vUv * uSize / 26.0)'}) * 0.14 - 0.07;
           if (uInk > 0.0) { // the world turned to ink on paper, keeping only its reds and lights
             vec3 wash = mix(sumi, mix(vec3(0.42, 0.40, 0.46), paper, smoothstep(0.50, 0.56, tone)), smoothstep(0.24, 0.30, tone));
             float red = smoothstep(0.16, 0.3, lamp.r - max(lamp.g, lamp.b));
@@ -129,7 +129,7 @@ export class Finish {
           }
           // Canvas weave and pigment grain, fixed to the page.
           vec2 px = vUv * uSize;
-          float grain = (hash(floor(px * 0.8)) - 0.5) * 0.026 + (noise(px * vec2(0.09, 0.5)) - 0.5) * 0.008 + (noise(px * vec2(0.5, 0.09)) - 0.5) * 0.008;
+          float grain = (hash(floor(px * 0.8)) - 0.5) * 0.026; if (uFine > 0.5) grain += (noise(px * vec2(0.09, 0.5)) - 0.5) * 0.008 + (noise(px * vec2(0.5, 0.09)) - 0.5) * 0.008;
           col += grain * mix(1.0, 0.12, min(uDark * 1.8, 1.0)) * smoothstep(0.0, 0.45, dot(col, vec3(0.3, 0.6, 0.1)) + 0.12); // a fixed amount would swamp dark colours
           if (uStage > 0.0) { col = mix(col, uRim, on.y * 0.9); col = mix(col, uRim, on.z * 0.45); }
           gl_FragColor = vec4(col, uStage > 0.0 ? on.x : 1.0);
@@ -159,7 +159,7 @@ export class Finish {
     u.uSunAt.value.set(s.x * 0.5 + 0.5, Math.min(s.y * 0.5 + 0.5, 1.1), THREE.MathUtils.smoothstep(front, 0.05, 0.6));
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = focus;
     this.shafts.material.uniforms.uSunAt.value.copy(u.uSunAt.value);
-    const shine = u.uSunAt.value.z > 0.004; if (shine || !lite || !this.dull) { r.setRenderTarget(this.rays); this.shafts.render(r); } this.dull = !shine; // no need to draw a sun that is behind you
+    const shine = u.uSunAt.value.z > 0.004 && u.uFine.value > 0.5; if (!shine && lite) this.shafts.material.uniforms.uSunAt.value.z = 0; if (shine || !lite || !this.dull) { r.setRenderTarget(this.rays); this.shafts.render(r); } this.dull = !shine; // no need to draw a sun that is behind you
     const echo = u.uStage.value <= 0 && this.echo?.needs() ? this.echo : null; // the last blow of a gate (lasthit.js) belongs to the world, and a finishing move's stage lies over it
     r.setRenderTarget(echo ? echo.into(r) : null); if (over) r.autoClear = false; this.quad.render(r); if (echo) echo.draw(r, scene, camera);
   }

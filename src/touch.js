@@ -4,6 +4,7 @@ import { TAPS } from './icons.js';
 
 // A phone or tablet, as far as the browser will say. Decided once, because the grass is planted once.
 export const lite = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
+export const few = lite ? (n) => Math.max(5, Math.round(n * 0.55)) : (n) => n; // how finely round things are cut: a phone's screen is small
 export const mode = { on: lite };
 
 // What each key is called on the buttons
@@ -23,7 +24,7 @@ const REACH = 46; // how far the thumb travels from rest to a full run, before s
 export class Touch {
   // on: { want, look(dx, dy), pause(), playing(), skip(), scene() }
   constructor(ui, canvas, on) {
-    Object.assign(this, { ui, canvas, on, x: 0, y: 0, len: 0, stick: null, still: 9, upright: false });
+    Object.assign(this, { ui, canvas, on, x: 0, y: 0, len: 0, stick: null, still: 9, tall: false });
     const pad = (this.pad = document.createElement('div')); pad.id = 'pad';
     pad.innerHTML = `<div id="stick"><i></i></div>${BUTTONS.map(([act, k, name]) => `<button class="tapkey" data-act="${act}" data-k="${k}" aria-label="${name}"><span class="sym">${TAPS[act]}</span><span class="tag">${name}</span></button>`).join('')}<button id="hold" aria-label="Pause"><i></i><i></i></button>`;
     ui.$('#hud').append(pad); this.base = pad.querySelector('#stick'); this.knob = this.base.firstChild;
@@ -32,8 +33,8 @@ export class Touch {
     this.button(this.keys.Q, 'guard'); this.button(this.keys.F, 'change');
     pad.querySelector('#hold').addEventListener('click', () => on.pause());
     const turn = document.createElement('div'); turn.id = 'turn'; turn.className = 'sheet'; turn.hidden = true;
-    turn.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="30" y="12" width="40" height="76" rx="9"/><circle cx="50" cy="79" r="3.500"/></svg><strong>Turn me sideways</strong><button class="big">Stay upright</button>';
-    ui.root.append(turn); this.turn = turn; turn.querySelector('button').addEventListener('click', () => { this.upright = true; });
+    turn.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="30" y="12" width="40" height="76" rx="9"/><circle cx="50" cy="79" r="3.500"/></svg><strong>Turn your phone sideways</strong><small>Won’t turn? Switch off the rotation lock.</small><button class="big">Turn it for me</button>';
+    ui.root.append(turn); this.turn = turn; turn.querySelector('button').addEventListener('click', () => this.wide()); if (!screen.orientation?.lock || !document.documentElement.requestFullscreen) turn.querySelector('button').remove(); // iPhones do not let a page turn them
 
     // The first touch on a computer with a touchscreen. On a page, wait until the tap is over: moving a button from under the finger would lose the press
     addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && on.playing()) this.set(true); }, true);
@@ -47,7 +48,7 @@ export class Touch {
     const v = window.visualViewport, see = () => { document.documentElement.style.setProperty('--seen', `${Math.round(v.height)}px`); }; if (v) { v.addEventListener('resize', see); see(); }
   }
   set(on) { if (on === this.on_) return; this.on_ = mode.on = on; document.documentElement.classList.toggle('touch', on); if (!on) this.rest(); this.fit(); }
-  fit() { this.u = Math.min(1.3, Math.max(0.84, Math.min(innerWidth, innerHeight) / 390)); document.documentElement.style.setProperty('--u', this.u.toFixed(3)); if (innerWidth > innerHeight) this.upright = false; }
+  fit() { this.u = Math.min(1.3, Math.max(0.84, Math.min(innerWidth, innerHeight) / 390)); document.documentElement.style.setProperty('--u', this.u.toFixed(3)); this.tall = innerWidth < innerHeight && innerWidth < 600; }
   // A press counts the moment the finger lands. Sliding on from a button looks around, so the thumb need not leave it
   button(b, act) {
     b.addEventListener('pointerdown', (e) => {
@@ -80,8 +81,8 @@ export class Touch {
     if (this.eye) return; this.still += dt; if (!this.len || this.still < 1.2) return;
     const off = Math.atan2(Math.sin(heading + Math.PI - view.yaw), Math.cos(heading + Math.PI - view.yaw)); view.yaw += Math.sin(off) * 0.75 * this.len * dt;
   }
-  // True while a phone is held upright in play, and has not been told to stay so
-  check(inPlay) { const t = mode.on && inPlay && !this.upright && innerWidth < innerHeight && innerWidth < 600; if (t === this.turn.hidden) { this.turn.hidden = !t; this.let(); } return t; }
+  // True while a phone is held upright. The game is made for a wide picture, so from the first moment it asks to be turned
+  check(inPlay) { const t = (lite || (mode.on && inPlay)) && this.tall; if (t === this.turn.hidden) { this.turn.hidden = !t; this.let(); } return t; }
   // Which button to press next glows; the one that answers the blow on its way glows harder
   show(next, now, food) {
     const s = `${next}|${now}|${food}`; if (s === this.shown) return; this.shown = s; this.base.classList.toggle('next', next === 'move');

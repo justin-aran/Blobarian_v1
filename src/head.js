@@ -1,5 +1,6 @@
 // Heads: sculpted skull, drawn face with four expressions, and hair built from locks.
 import * as THREE from 'three';
+import { few, lite } from './touch.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { toon } from './paint.js';
 
@@ -89,7 +90,7 @@ function paintFace({ skin, ink, blush, lip, brow = 1, freckles, old }) {
 /* ---------------------------------------------------------------- skull */
 
 function skull(old) {
-  const g = new THREE.SphereGeometry(1, 72, 56), p = g.attributes.position;
+  const g = new THREE.SphereGeometry(1, few(72), few(56)), p = g.attributes.position;
   const bump = (x, y, cx, cy, rx, ry) => Math.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2));
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -112,8 +113,8 @@ function skull(old) {
 /* ----------------------------------------------------------------- hair */
 
 // A lock: a flattened tube that swells and then tapers to a point. `centre` is what it lies around.
-export function tuft(points, width, flat = 0.45, centre = V(0, 0, 0), rings = 12) {
-  const c = new THREE.CatmullRomCurve3(points), pos = [], idx = [], N = 7;
+export function tuft(points, width, flat = 0.45, centre = V(0, 0, 0), rings = few(12)) {
+  const c = new THREE.CatmullRomCurve3(points), pos = [], idx = [], N = lite ? 5 : 7;
   for (let i = 0; i <= rings; i++) {
     const t = i / rings, q = c.getPoint(t), tan = c.getTangent(t);
     const out = q.clone().sub(centre).normalize(), side = tan.clone().cross(out).normalize();
@@ -200,7 +201,7 @@ export function buildHead(head, look, { skin, hair, tie }) {
     const ear = add(head, new THREE.SphereGeometry(1, 14, 12), skin, s * 0.143, -0.012, -0.012);
     ear.scale.set(0.017, 0.043, 0.03); ear.rotation.set(0.15, s * 0.55, 0);
   }
-  const cap = add(head, new THREE.SphereGeometry(1, 28, 16, 0, 6.2832, 0, old ? 1.05 : 1.12), hair);
+  const cap = add(head, new THREE.SphereGeometry(1, few(28), few(16), 0, 6.2832, 0, old ? 1.05 : 1.12), hair);
   cap.scale.copy(SIZE).multiplyScalar(1.035); cap.rotation.x = -0.38;
   add(head, hairMass(old), hair);
   const parts = { face, knot: null, beard: null };
@@ -208,14 +209,14 @@ export function buildHead(head, look, { skin, hair, tie }) {
     parts.beard = add(head, beard(), hair);
     const straw = toon({ shade: '#8f6d3d', lit: '#ffeeb0', texture: 0.8, side: THREE.DoubleSide, weave: 1 });
     const c = new THREE.SplineCurve([[0.001, 0.33], [0.05, 0.3], [0.17, 0.185], [0.32, 0.1], [0.44, 0.045]].map(([r, y]) => new THREE.Vector2(r, y)));
-    const hat = add(head, new THREE.LatheGeometry(c.getPoints(24), 48), straw, 0, -0.005, 0);
+    const hat = add(head, new THREE.LatheGeometry(c.getPoints(few(24)), few(48)), straw, 0, -0.005, 0);
     hat.rotation.x = -0.1;
-    add(hat, new THREE.TorusGeometry(0.44, 0.007, 6, 48).rotateX(Math.PI / 2), tie, 0, 0.045, 0);
+    add(hat, new THREE.TorusGeometry(0.44, 0.007, few(6), few(48)).rotateX(Math.PI / 2), tie, 0, 0.045, 0);
   } else {
     const knot = parts.knot = new THREE.Group();
     knot.position.set(0, 0.118, -0.128);
     head.add(knot);
-    const band = add(knot, new THREE.TorusGeometry(0.026, 0.013, 8, 16), tie, 0, 0.018, -0.02);
+    const band = add(knot, new THREE.TorusGeometry(0.026, 0.013, few(8), few(16)), tie, 0, 0.018, -0.02);
     band.rotation.x = 0.5;
     add(knot, ponytail(), hair);
   }
