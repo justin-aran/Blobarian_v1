@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { toon, footing } from './paint.js';
 import { buildHead, FACE } from './head.js';
+import { fuse } from './fuse.js';
+import { lite } from './touch.js';
 import { Blend } from './motion.js';
 import { Swordplay, Trail, bladeShape, FORMS } from './blade.js';
 
@@ -184,6 +186,7 @@ export class Person {
       this.staff = add(this.root, lathe([[0.001, 1.85], [0.022, 1.8], [0.016, 1.2], [0.018, 0.4], [0.012, 0]], 1, 9), wood, 0.4, 0, 0.24);
     }
 
+    if (lite) fuse(this.root, [this.staff, this.hang, this.beard, look.sword ? [...this.legs.map((l) => l.foot), ...this.arms.flatMap((a) => a.fingers)] : null]);
     this.root.traverse((o) => o.layers.enable(1)); // casts shadows
     this.ribbons.forEach((r) => r.mesh.layers.enable(1));
     this.root.scale.set((look.tall ?? 1) * (look.slim ?? 1), look.tall ?? 1, (look.tall ?? 1) * (look.slim ?? 1));

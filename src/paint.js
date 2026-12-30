@@ -2,6 +2,7 @@
 // Colours are authored and blended directly in display space, like a painting,
 // so there is no tone mapping or colour conversion anywhere.
 import * as THREE from 'three';
+import { lite } from './touch.js';
 
 THREE.ColorManagement.enabled = false;
 
@@ -12,9 +13,23 @@ export const NEAR_TILE = 44; // metres covered by the near grass and the cut map
 
 export const sunDir = new THREE.Vector3(0.95, 0.5, -0.32).normalize();
 
+// Phones look the dabs up in a small picture; computers work them out
+const dabs = () => {
+  const N = 256, d = new Uint8Array(N * N); let s = 7; for (let i = 0; i < d.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; d[i] = s >>> 24; }
+  const t = new THREE.DataTexture(d, N, N, THREE.RedFormat, THREE.UnsignedByteType); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+};
+export const noiseGlsl = lite ? `uniform highp sampler2D uNoise;
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return textureLod(uNoise, (mod(i, 256.0) + f + 0.5) / 256.0, 0.0).x; }` : `float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }`;
+
 // Uniform objects shared by reference between all materials.
 export const shared = {
   uTime: { value: 0 },
+  ...(lite ? { uNoise: { value: dabs() } } : {}),
   uSun: { value: sunDir },
   uHero: { value: new THREE.Vector3() },
   uShadowMap: { value: null },
@@ -83,12 +98,7 @@ export const glsl = /* glsl */ `
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
   }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
-               mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-  }
+  ${noiseGlsl}
   float fbm(vec2 p) {
     return noise(p) * 0.55 + noise(p * 2.13 + 7.1) * 0.29 + noise(p * 4.41 + 3.7) * 0.16;
   }
@@ -174,18 +184,22 @@ export const glsl = /* glsl */ `
 export const hex = (h) => new THREE.Color(h);
 
 const toonVert = /* glsl */ `
-  varying vec3 vN; varying vec3 vW; varying vec3 vL;
+  varying vec3 vN; varying vec3 vW; varying vec3 vL; ${lite ? 'varying float vSunny;' : ''}
   uniform float uFlare, uPlantSway, uCloth;
   #ifdef SOUL
     uniform vec4 uMaw, uAt; uniform vec3 uOver; // uOver: the top of the way there. the mouth, and how far along the swallowing is; the body's foot, and how tall it is
   #endif
   ${glsl}
   void main() {
-    vL = position;
+    vL = position; ${lite ? 'vSunny = 0.25 + 0.75 * sunPool(uHero.xz);' : ''}
+    mat4 place = modelMatrix;
+    #ifdef USE_INSTANCING
+      place = modelMatrix * instanceMatrix;
+    #endif
     vec3 p = position, n = normal;
     p.xz *= 1.0 + uFlare * clamp(-position.y * 2.5, 0.0, 1.0);
     if (uCloth > 0.0) { // hanging cloth: ripples grow towards the free edge
-      vec2 at = modelMatrix[3].xz;
+      vec2 at = place[3].xz;
       float gust = 0.4 + noise(at * 0.11 - vec2(uTime * 0.75, uTime * 0.3)) * 1.1, d = -position.y;
       float ph = d * 3.4 - uTime * 4.2 + position.x * 2.2 + at.x * 3.0;
       float amp = min(d, 1.6) * 0.17 * gust;
@@ -193,7 +207,7 @@ const toonVert = /* glsl */ `
       p.x += (0.12 * d * gust + sin(ph * 0.7) * amp * 0.5);
       n = normalize(vec3(-cos(ph) * amp * 2.2, cos(ph) * amp * 3.4, 1.0));
     }
-    vec4 w = modelMatrix * vec4(p, 1.0);
+    vec4 w = place * vec4(p, 1.0);
     w.x += uPlantSway * sin(uTime * 1.3 + w.y * 0.7 + w.z) * 0.06;
     #ifdef SOUL
       if (uMaw.w > 0.0) { // drawn out like a noodle, head first: up over the slime, then down into its mouth, thinner as it goes
@@ -204,13 +218,13 @@ const toonVert = /* glsl */ `
       }
     #endif
     vW = w.xyz;
-    vN = normalize(mat3(modelMatrix) * n);
+    vN = normalize(mat3(place) * n);
     gl_Position = projectionMatrix * viewMatrix * w;
   }
 `;
 
 const toonFrag = /* glsl */ `
-  varying vec3 vN; varying vec3 vW; varying vec3 vL;
+  varying vec3 vN; varying vec3 vW; varying vec3 vL; ${lite ? 'varying float vSunny;' : ''}
   uniform vec3 uShade, uLit, uGlow, uHem, uHemShade, uHemLit;
   uniform float uTexture, uAlwaysLit, uFold, uWeave, uFlash, uDissolve, uEmit, uOpens;
   #ifdef SOUL
@@ -232,7 +246,7 @@ const toonFrag = /* glsl */ `
     float crease = noise(vec2(round_ * 3.6 + vL.y * 1.7, vL.y * 2.6 + 3.0));
     float fold = smoothstep(0.60, 0.68, crease) * uFold;
 
-    float sunny = max(uAlwaysLit, 0.25 + 0.75 * sunPool(uHero.xz));
+    float sunny = max(uAlwaysLit, ${lite ? 'vSunny' : '0.25 + 0.75 * sunPool(uHero.xz)'});
     float raw = dot(n, uSun);
     float ndl = raw + (brush - 0.5) * 0.2 + (crease - 0.5) * 0.34 * uFold;
     float sunlit = charShadow(vW + n * 0.02 + (brush - 0.5) * 0.014);

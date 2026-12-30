@@ -365,3 +365,14 @@ html.touch #call { height: var(--seen, 100%); bottom: auto; }
 html.touch #turn:not([hidden]) { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: #5a1b31f2; pointer-events: auto; font-size: 27px; font-weight: 700; text-shadow: none; }
 #turn svg { width: 130px; animation: tipover 2.4s infinite var(--bounce); } #turn rect { fill: #f0703f; stroke: var(--cream); stroke-width: 5; } #turn circle { fill: var(--cream); } @keyframes tipover { 0%, 25% { rotate: 0deg; } 60%, 100% { rotate: 90deg; } } #turn .big { font-size: 20px; }
 @media (prefers-reduced-motion: reduce) { .tapkey, .tapkey *, .tapkey::after, #turn svg, html.touch #s-guard.now .drop { animation: none !important; } .tapkey.now::after { opacity: 1; } #turn svg { rotate: 90deg; } }
+/* Blurring a moving picture is hard work for a phone: a deeper shade does the same job */
+html.touch .centre { backdrop-filter: none; background: #4a1429d8; }
+
+/* Training: only the card, the traveller, and the one button to press */
+#hud.learn :is(#guide, #chain, #flow, #move, #prompt), #ui:has(#hud.learn) #title { visibility: hidden; }
+#lesson.pop { animation: pop .3s cubic-bezier(.2, .9, .3, 1); } #lesson .combo { min-height: 0; } #lesson .count { margin-left: 12px; } #lesson .count.pop { animation: pop .25s; }
+#step .dots { display: flex; gap: 6px; margin: 5px 0 3px; } #step .dots u { width: 13px; height: 13px; border-radius: 50%; background: #0004; } #step .dots .on { background: var(--gold); } #step .dots .at { background: var(--cream); }
+#react.asked { --c: var(--gold); } #react.asked i { animation: ask .7s infinite alternate ease-in-out; } @keyframes ask { to { scale: 1.28; opacity: .5; } } #react.asked .mouse { width: 26px; height: 36px; margin: 0; background-size: 3px 14px, 100% 14px, auto; }
+#react.asked span { left: -80px; right: -80px; font-size: 24px; -webkit-text-stroke: 6px var(--wine); paint-order: stroke fill; text-shadow: none; }
+#stick.next i { animation: slide 1.3s infinite ease-in-out; } @keyframes slide { 50% { transform: translateY(-62%); } }
+#hud.learn .skill:not(.next, .now) { opacity: .45; animation: none; } html.touch #hud.learn .tapkey:not(.next, .now) { opacity: .45; }

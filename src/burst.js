@@ -34,9 +34,10 @@ const NOISE = /* glsl */ `
 const backVert = /* glsl */ `
   varying vec3 vDir;
   void main() { vec4 v = inverse(projectionMatrix) * vec4(position.xy, 1.0, 1.0); vDir = transpose(mat3(viewMatrix)) * (v.xyz / v.w); gl_Position = vec4(position.xy, 0.99999, 1.0); }`;
-const backFrag = /* glsl */ `
+// Each place is a paint of its own: one paint that knew them all took a graphics card longer to prepare than everything else in the game together
+const PLACES = 7, backFrag = /* glsl */ `
   varying vec3 vDir;
-  uniform float uKind, uT, uK, uR, uHigh, uMan, uQuiet, uRun, uFast; uniform vec3 uDeep, uMid, uLight, uWarm, uFwd, uAim, uFoot, uAt; uniform vec4 uBeat;
+  const float uKind = float(KIND); uniform float uT, uK, uR, uHigh, uMan, uQuiet, uRun, uFast; uniform vec3 uDeep, uMid, uLight, uWarm, uFwd, uAim, uFoot, uAt; uniform vec4 uBeat;
   ${NOISE}
   const float PI = 3.14159265;
   float fbm(vec2 p) { return noise(p) * 0.6 + noise(p * 2.3 + 7.1) * 0.28 + noise(p * 5.1 + 3.7) * 0.12; }
@@ -55,7 +56,8 @@ const backFrag = /* glsl */ `
     float n = fbm(p * 5.0 + 3.0), big = fbm(p * 1.7 + 11.0), glow = 0.0; vec3 col = uDeep;
     float haze = floor_ ? smoothstep(6.0, 34.0, far) : 1.0;
 
-    if (uKind < 0.5) {                                                     // FULL MOON: a still lake and a moon that fills
+    #if KIND == 0
+    {                                                     // FULL MOON: a still lake and a moon that fills
       vec2 q = p; bool lake = p.y < 0.0; if (lake) { float w = noise(vec2(g.x * 0.8, g.y * 2.2 - uT * 0.9)) - 0.5; q = vec2(p.x + w * 0.05 * (1.0 + 6.0 * -p.y), -p.y); }
       vec2 c = vec2(0.0, 0.19 + 0.02 * uK); float R = 0.25, l = length(q - c), rough = (fbm(q * 14.0) - 0.5) * 0.009;
       col = mix(uDeep, uMid * 0.8, smoothstep(0.62, -0.05, q.y + (n - 0.5) * 0.3));
@@ -68,7 +70,9 @@ const backFrag = /* glsl */ `
       if (lake) { col = mix(col, uDeep, 0.35 + 0.2 * smoothstep(0.0, 0.5, -p.y)); float w = noise(vec2(g.x * 1.1, g.y * 5.0 - uT)); col = mix(col, mix(uMid, uLight, 0.4), step(0.80, w) * 0.4 * haze);
         for (int k = 0; k < 3; k++) { float age = uT - uBeat[k]; if (uBeat[k] >= 0.0 && age > 0.0) col = mix(col, mix(uMid, uLight, 0.7), (ringAt(r, age * 3.2 + 0.4, 0.10) + ringAt(r, age * 2.1 + 0.2, 0.06)) * exp(-age * 2.4)); } glow *= 0.4; }
       else col = mix(col, uDeep * 0.8, smoothstep(0.012, 0.0, p.y - 0.02 - 0.035 * noise(vec2(p.x * 9.0, 1.0)) - 0.02 * noise(vec2(p.x * 40.0, 2.0))) * step(0.0, p.y));  // the far shore
-    } else if (uKind < 1.5) {                                              // NEEDLE: a painted scroll of hills and reeds, pulled past from the side
+    }
+    #elif KIND == 1
+    {                                              // NEEDLE: a painted scroll of hills and reeds, pulled past from the side
       float haste = clamp(uFast, 0.0, 1.0); vec2 c = vec2(0.30, 0.17); float l = length(p - c);
       col = mix(mix(uMid, uLight, 0.62), mix(uDeep, uMid, 0.75), smoothstep(0.0, 0.46, p.y + (n - 0.5) * 0.12)); col = mix(col, mix(uLight, uWarm, 0.45), exp(-max(l - 0.12, 0.0) * 5.5) * 0.7); col = mix(col, mix(uLight, uWarm, 0.75), soft(0.004, l - 0.12 + (n - 0.5) * 0.008)); glow = soft(0.004, l - 0.12) * 0.2;
       float band = smoothstep(0.55, 0.62, fbm(vec2(p.x * 1.3 + uRun * 0.01, p.y * 16.0))) * smoothstep(0.03, 0.12, p.y); col = mix(col, mix(uMid, uLight, 0.42), band * 0.55); glow *= 1.0 - band;
@@ -76,7 +80,9 @@ const backFrag = /* glsl */ `
       float x = p.x * 26.0 + uRun * 0.9, i = floor(x), rh = 0.05 + 0.05 * hash(vec2(i, 5.0)), reed = soft(0.10, abs(fract(x + p.y * 2.0 * haste) - 0.5) - 0.10 * (1.0 - p.y / rh)) * step(p.y, rh); col = mix(col, uDeep * 0.8, reed * (1.0 - 0.5 * haste));
       if (floor_) { vec2 q = vec2(g.x * mix(0.8, 0.10, haste), g.y * mix(1.4, 3.4, haste)); float w = fbm(q + 3.0); col = mix(mix(uDeep, uMid, 0.42), mix(uMid, uLight, 0.28), smoothstep(0.42, 0.62, w)); col = mix(col, uDeep, smoothstep(0.64, 0.74, fbm(q * 1.7 + 9.0)) * 0.5); col = mix(col, mix(uMid, uLight, 0.6), smoothstep(0.72, 0.76, noise(q * vec2(1.4, 3.0) + 5.0)) * 0.45); col = mix(col, mix(uDeep, uMid, 0.6), smoothstep(8.0, 30.0, far)); }
       float dash_ = noise(vec2(p.x * 1.1 + uRun * 0.55, p.y * 46.0)); col = mix(col, mix(uLight, uWarm, 0.2), smoothstep(0.80, 0.84, dash_) * haste * 0.6);
-    } else if (uKind < 2.5) {                                              // THUNDER DRUM: a drum as wide as a yard, under a storm
+    }
+    #elif KIND == 2
+    {                                              // THUNDER DRUM: a drum as wide as a yard, under a storm
       col = mix(mix(uMid, uLight, 0.30), uDeep, smoothstep(-0.02, 0.55, p.y + (n - 0.5) * 0.25));
       float hit = 0.0; for (int k = 0; k < 3; k++) if (uBeat[k] >= 0.0) hit = max(hit, step(uBeat[k], uT) * exp(-max(uT - uBeat[k], 0.0) * 5.0)); hit *= 1.0 - 0.6 * uQuiet;
       for (int k = 0; k < 4; k++) { float f = float(k), way = mod(f, 2.0) < 0.5 ? 1.0 : -1.0, h = heap(vec2(p.x * way + uT * 0.05 * (f + 1.0) + f * 0.7, p.y), 0.26 - f * 0.12, 2.2 + f * 0.7, f * 3.7 + 1.0), in_ = soft(0.008, -h);
@@ -88,7 +94,9 @@ const backFrag = /* glsl */ `
         float curl = sin(ang * 3.0 + r * 2.4 - 0.6), mark = soft(0.06, abs(r - 1.55) - 0.62) * smoothstep(0.25, 0.42, curl); skin = mix(skin, mix(uDeep, uMid, 0.55), mark * 0.85); skin = mix(skin, mix(uLight, uWarm, 0.5), min(wave, 1.0) * 0.8);
         vec3 rim = mix(uDeep, uMid, 0.45 + 0.25 * grain); vec2 st = vec2(fract(ang / TAU_ * 36.0) - 0.5, (r - R - 0.24) * 3.0); rim = mix(rim, mix(uLight, uWarm, 0.3), soft(0.05, length(st) - 0.26)); vec3 out_ = mix(uDeep * 0.75, mix(uDeep, uMid, 0.45), smoothstep(0.5, 0.62, fbm(vec2(g.x * 0.25 + uT * 0.1, g.y * 0.5)))); 
         float cloud = heap(p, -0.045, 3.4, 21.0); vec3 fl = r < R ? skin : r < R + 0.48 ? rim : out_; col = mix(fl, col, r < R + 0.48 ? 0.0 : smoothstep(9.0, 24.0, far)); }
-    } else if (uKind < 3.5) {                                              // EARTH BELL: a bronze bell swings over ringing earth
+    }
+    #elif KIND == 3
+    {                                              // EARTH BELL: a bronze bell swings over ringing earth
       vec2 top = vec2(0.0, 0.50); float sway = -0.10 * sin(uK * TAU_ * 1.42) * smoothstep(0.0, 0.25, uK) * (1.0 - smoothstep(0.85, 1.0, uK) * 0.5), cs = cos(sway), sn = sin(sway); vec2 b = mat2(cs, sn, -sn, cs) * (p - top) / 0.86;
       float l = length(p - vec2(0.0, 0.20)), pulse = l * 11.0 - uT * 3.4 - max(uR, 0.0) * 9.0, bandy = abs(fract(pulse + (n - 0.5) * 0.35) - 0.5) * 2.0;
       col = mix(mix(uDeep, uMid, 0.22), mix(uMid, uLight, 0.62), exp(-l * 4.2)); col = mix(col, mix(uMid, uLight, 0.30), smoothstep(0.34, 0.66, bandy) * smoothstep(0.95, 0.15, l) * 0.42); col = mix(col, mix(uMid, uLight, 0.5), smoothstep(0.90, 0.97, bandy) * smoothstep(0.8, 0.2, l) * (0.15 + 0.5 * uK));
@@ -101,7 +109,9 @@ const backFrag = /* glsl */ `
       for (int k = 0; k < 2; k++) { float f = float(k), h = 0.085 - f * 0.05 + 0.05 * sin(p.x * (4.0 + f * 3.0) + f * 2.0) + 0.012 * noise(vec2(p.x * 24.0, f)) - p.y; col = mix(col, mix(mix(uDeep, uMid, 0.55 - f * 0.25), uWarm * 0.6, 0.22) + smoothstep(0.012, 0.0, h) * uMid * 0.35, soft(0.004, -h)); }
       if (floor_) { float wave = 0.0; for (int k = 0; k < 3; k++) if (uBeat[k] >= 0.0) { float age = uT - uBeat[k]; if (age > 0.0) wave += ringAt(r, 0.3 + age * 5.0, 0.3) * exp(-age * 2.6); }
         float q = r * 1.05 + (fbm(g * 0.9) - 0.5) * 0.7, i = floor(q), f = fract(q); vec3 a = mix(uDeep, uMid, 0.35 + 0.4 * hash(vec2(i, 3.0))); a = mix(a, mix(uMid, uLight, 0.55), smoothstep(0.14, 0.05, f) * 0.75); a = mix(a, uDeep, smoothstep(0.80, 1.0, f) * 0.6); a = mix(a, uDeep * 0.9, step(0.76, noise(g * vec2(3.0, 9.0))) * 0.4); a = mix(a, mix(uDeep, uWarm, 0.55), smoothstep(0.54, 0.62, fbm(g * 0.7 + 9.0)) * 0.75); a = mix(a, mix(uLight, uWarm, 0.3), min(wave, 1.0) * 0.6); col = mix(a, mix(mix(uDeep, uMid, 0.4), uWarm * 0.6, 0.15), smoothstep(6.0, 26.0, far)); }
-    } else if (uKind < 4.5) {                                              // FALLING STAR: high over the clouds, with every star streaming past
+    }
+    #elif KIND == 4
+    {                                              // FALLING STAR: high over the clouds, with every star streaming past
       float fall = uT * 0.12 + uK * uK * 0.55 + max(uR, 0.0) * 3.2, long_ = 0.05 + 0.55 * uK * uK + max(uR, 0.0);
       col = mix(mix(uDeep, uMid, 0.55), uDeep * 0.75, smoothstep(-0.1, 0.55, p.y + (n - 0.5) * 0.2)); col = mix(col, mix(uMid, uLight, 0.5), smoothstep(0.20, -0.22, p.y) * 0.6); float milk = p.y - 0.18 - p.x * 0.55, way = smoothstep(0.24, 0.0, abs(milk) + (big - 0.5) * 0.3); col = mix(col, mix(uMid, uLight, 0.22), way * 0.6); col = mix(col, uDeep, smoothstep(0.55, 0.66, fbm(p * 6.0 + 20.0)) * way * 0.5);
       for (int k = 0; k < 3; k++) { float f = float(k), den = 16.0 + f * 11.0, x = p.x * den + f * 3.3, i = floor(x), h = hash(vec2(i, f + 2.0)), y = p.y * (0.55 + 0.22 * f) - fall * (0.6 + 0.4 * f) + h * 7.0, j = floor(y * 1.6), v = fract(y * 1.6), sz = 0.10 + 0.25 * hash(vec2(i, j)); float tail = smoothstep(long_, 0.0, v - 0.04) * smoothstep(0.0, 0.03, v); col = mix(col, mix(uLight, uWarm, h), step(0.45, hash(vec2(i + 7.0, j))) * soft(0.10, abs(fract(x) - 0.5) - sz * 0.35 * tail) * tail * (0.45 + 0.18 * f)); }
@@ -111,12 +121,16 @@ const backFrag = /* glsl */ `
       float e = dot(v - vec2(0.0, R), normalize(vec2(0.95, 0.42))), show = smoothstep(0.05, 0.25, uK) * (1.0 - smoothstep(0.0, 0.25, uR)); vec3 gold = mix(uLight, uWarm, 0.7); e += (n - 0.5) * 0.008;
       col = mix(col, mix(uMid, uLight, 0.45), exp(-max(e, 0.0) * 9.0) * 0.6 * show); float body = soft(0.004, e) * show; col = mix(col, gold, body); col = mix(col, mix(uMid, uLight, 0.55), soft(0.006, e + 0.030) * show); col = mix(col, mix(uDeep, uMid, 0.75), soft(0.02, e + 0.085) * show); glow = body * soft(0.01, -e - 0.03) * 0.25;
       for (int k = 0; k < 3; k++) { float f = float(k), h = heap(vec2(p.x + uT * 0.04 * (f - 1.0) + f, p.y + 0.05 - max(uR, 0.0) * 1.1), -0.36 - f * 0.10, 2.6 + f * 0.6, f * 5.1 + 2.0); vec3 c = mix(mix(uMid, uLight, 0.34 - f * 0.10), mix(uDeep, uMid, 0.55 - 0.15 * f), smoothstep(0.0, 0.16, h + (n - 0.5) * 0.1)); col = mix(col, c, soft(0.006, -h)); }
-    } else if (uKind > 5.5) {                                              // FALLING STAR, over the edge: fields far below, seen down through layers of cloud
+    }
+    #elif KIND == 6
+    {                                              // FALLING STAR, over the edge: fields far below, seen down through layers of cloud
       vec2 e = g * 0.16; float field = fbm(e * 1.3 + 2.0); vec2 plot = floor(vec2(e.x + 0.25 * noise(e * 2.0), e.y * 0.8) * 2.2); vec3 land = mix(mix(uDeep, uMid, 0.55), mix(uMid, uLight, 0.36), hash(plot)); land = mix(land, mix(uDeep, uMid, 0.35), smoothstep(0.55, 0.62, field)); float road = abs(g.x - sin(g.y * 0.22) * 2.2 + 5.0); land = mix(land, mix(uMid, uLight, 0.75), soft(0.12, road - 0.5) * 0.8);
       float tuft = noise(g * vec2(2.2, 5.0)); land = mix(land, uDeep, smoothstep(0.66, 0.78, tuft) * 0.35 * smoothstep(24.0, 6.0, t)); float aim = r + (n - 0.5) * 0.25; land = mix(land, mix(uLight, uWarm, 0.5), (soft(0.05, abs(aim - 3.3) - 0.10) + 0.8 * soft(0.05, abs(aim - 2.1) - 0.07)) * smoothstep(0.35, 0.7, uK)); land = mix(land, mix(uDeep, uMid, 0.75), smoothstep(12.0, 70.0, t) * 0.55); col = floor_ ? land : mix(uDeep, uMid, 0.7);
       for (int k = 0; k < 4; k++) { float f = float(k), high = 5.5 + f * 8.0, s = (uFoot.y + high - cameraPosition.y) / min(vDir.y, -0.02); if (s < 0.4 || cameraPosition.y < uFoot.y + high) continue; vec3 c3 = cameraPosition + vDir * s - uFoot; vec2 q = c3.xz * 0.30 + f * 13.7; float puff = fbm(q) + 0.10 * noise(q * 5.0), hole = smoothstep(0.7, 3.6, length(c3.xz)), on = soft(0.035, 0.53 - puff * (0.55 + 0.55 * hole)) * smoothstep(0.6, 3.0, s); vec3 cl = mix(mix(uMid, uLight, 0.62), mix(uLight, uWarm, 0.18), smoothstep(0.50, 0.72, puff)); col = mix(col, cl, on * 0.86); }
       vec3 o = normalize(vec3(vDir.x, 0.0, vDir.z)); float an = atan(vDir.z, vDir.x), rad = length(vDir.xz) / max(-vDir.y, 0.05), line = noise(vec2(an * 34.0, rad * 1.3 - uT * 7.0)); col = mix(col, mix(uMid, uLight, 0.75), smoothstep(0.76, 0.82, line) * smoothstep(0.22, 0.7, rad) * uFast * 0.6);
-    } else {                                                               // MOONLIT CROSSING: silver grass under a low moon
+    }
+    #else
+    {                                                               // MOONLIT CROSSING: silver grass under a low moon
       vec2 c = vec2(-0.20, 0.20); float R = 0.20, l = length(p - c), rough = (n - 0.5) * 0.012, disc = soft(0.004, l - R + rough);
       col = mix(uDeep, uMid * 0.95, smoothstep(0.5, -0.04, p.y + (big - 0.5) * 0.35)); col = mix(col, mix(uMid, uLight, 0.5), exp(-max(l - R, 0.0) * 6.0) * 0.6); vec2 s = p * 24.0; col = mix(col, uLight, step(0.94, hash(floor(s))) * soft(0.09, length(fract(s) - 0.5) - 0.08) * 0.7 * step(R + 0.04, l));
       col = mix(col, mix(mix(uLight, uWarm, 0.75), mix(uMid, uLight, 0.7), smoothstep(0.50, 0.62, fbm(p * 9.0)) * 0.5), disc); glow = disc * 0.2;
@@ -124,6 +138,7 @@ const backFrag = /* glsl */ `
       for (int k = 0; k < 3; k++) { float f = float(k), x = p.x * (130.0 - f * 34.0) + f * 9.0 + sin(uT * 1.7 + p.x * 5.0 + f) * (1.0 + p.y * 22.0) * 0.9, i = floor(x), h = (0.030 + 0.045 * hash(vec2(i, f)) * (1.0 + f * 0.7)) * (1.0 - 0.75 * abs(fract(x) - 0.5) * 2.0) - f * 0.012 + 0.012; col = mix(col, mix(mix(uDeep, uMid, 0.75 - f * 0.25), uLight, smoothstep(0.02, 0.0, h - p.y) * 0.45), soft(0.003, p.y - h)); }
       if (floor_) { float wind = noise(vec2(g.x * 0.35 - uT * 1.1, g.y * 0.22)), tuft = noise(vec2(g.x * 6.0 + wind * 2.0, g.y * 1.5)); col = mix(mix(uDeep, uMid, 0.42), mix(uMid, uLight, 0.32), smoothstep(0.48, 0.66, tuft * 0.55 + wind * 0.5)); col = mix(col, uDeep, smoothstep(0.62, 0.72, noise(vec2(g.x * 7.0, g.y * 1.3 + 9.0))) * 0.45); col = mix(col, mix(uDeep, uMid, 0.5), smoothstep(10.0, 40.0, far) * 0.6); }
     }
+    #endif
     if (uKind < 3.5 || uKind > 4.5 && uKind < 5.5) if (floor_) col = mix(col, uDeep * 0.55, smoothstep(0.62, 0.30, r / (1.0 + uHigh * 0.5)) * 0.62 / (1.0 + uHigh * 1.2)); // where it stands
     vec2 at = p - uAt.xy; col = mix(col, uDeep * 0.8, smoothstep(0.17, 0.05, length(at * vec2(1.0, 0.92)) + (n - 0.5) * 0.05) * (uKind < 0.5 ? 0.26 : uKind < 4.5 ? 0.5 : 0.0) * uAt.z);              // a darker wash close behind, so the body always reads
     gl_FragColor = vec4(min(col, vec3(0.94, 0.90, 0.80)), 1.0 - glow);
@@ -159,8 +174,9 @@ function props(scene) {
 export class Theatre {
   constructor(game) {
     this.game = game; const c = () => ({ value: new THREE.Color() }), v = () => ({ value: new THREE.Vector3() }), f = () => ({ value: 0 });
-    const u = (this.u = { uKind: f(), uT: f(), uK: f(), uR: f(), uHigh: f(), uMan: f(), uQuiet: f(), uRun: f(), uFast: f(), uDeep: c(), uMid: c(), uLight: c(), uWarm: c(), uFwd: v(), uAim: v(), uFoot: v(), uAt: v(), uBeat: { value: new THREE.Vector4(-1, -1, -1, -1) } });
-    this.back = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), new THREE.ShaderMaterial({ uniforms: u, vertexShader: backVert, fragmentShader: backFrag, depthTest: false, depthWrite: false }));
+    const u = (this.u = { uT: f(), uK: f(), uR: f(), uHigh: f(), uMan: f(), uQuiet: f(), uRun: f(), uFast: f(), uDeep: c(), uMid: c(), uLight: c(), uWarm: c(), uFwd: v(), uAim: v(), uFoot: v(), uAt: v(), uBeat: { value: new THREE.Vector4(-1, -1, -1, -1) } });
+    this.places = Array.from({ length: PLACES }, (_, i) => new THREE.ShaderMaterial({ defines: { KIND: i }, uniforms: u, vertexShader: backVert, fragmentShader: backFrag, depthTest: false, depthWrite: false }));
+    this.back = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), this.places[0]);
     this.back.frustumCulled = false; this.back.renderOrder = -1000; this.back.visible = false; this.back.layers.set(LAYER); game.scene.add(this.back);
     this.lens = new THREE.PerspectiveCamera(36, 1, 0.1, 400); this.props = props(game.scene);
     this.on = null; this.act = null; this.seen = []; this.eye = null; this.mid = new THREE.Vector3(); this.spot = new THREE.Vector3(); this.from = new THREE.Vector3();
@@ -204,7 +220,7 @@ export class Theatre {
   dress(id, flavours, man) {
     const own = OWN[id], last = TASTE[flavours.at(-1)], first = TASTE[flavours[0]], u = this.u, k = new THREE.Color();
     ['uDeep', 'uMid', 'uLight', 'uWarm'].forEach((n, i) => { const c = u[n].value.set(own[i]); if (man && id !== 'cine') c.lerp(k.set(OWN.cine[i]), last ? 0.3 : 0.5); if (last) c.lerp(k.set((i === 3 && flavours.length > 1 ? first : last)[i === 3 && flavours.length > 1 ? 2 : i]), i ? 0.8 : 0.66); });
-    u.uKind.value = KINDS[id]; u.uMan.value = man ? 1 : 0; u.uQuiet.value = this.game.flashes ? 0 : 1;
+    this.back.material = this.places[KINDS[id]]; u.uMan.value = man ? 1 : 0; u.uQuiet.value = this.game.flashes ? 0 : 1;
   }
   // Who and what stands on the stage. Asked again each time, because clothes and growths change
   cast() {
@@ -328,7 +344,7 @@ export class Theatre {
     const world = (q, to) => to.set(home.x + (q[0] - off[0]) * cs + (q[2] - off[2]) * sn, home.y + q[1] - off[1], home.z - (q[0] - off[0]) * sn + (q[2] - off[2]) * cs); this.world = world;
     world(v.p, c.position); world(v.l, this.from); if (v.up) c.up.set(v.up[0] * cs + v.up[2] * sn, v.up[1], -v.up[0] * sn + v.up[2] * cs); else c.up.set(0, 1, 0); c.lookAt(this.from);
     c.aspect = this.game.camera.aspect; c.fov = (Math.atan(Math.tan((v.fov * Math.PI) / 360) * Math.max(1, 1.3 / c.aspect)) * 360) / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld();
-    if (v.up) b.uFwd.value.set(-sn, 0, -cs); else b.uFwd.value.copy(this.from).sub(c.position).setY(0).normalize(); b.uKind.value = v.kind ?? S.kind; world([0, 0, 0], b.uFoot.value); this.at = at; this.flat = !v.up;
+    if (v.up) b.uFwd.value.set(-sn, 0, -cs); else b.uFwd.value.copy(this.from).sub(c.position).setY(0).normalize(); this.back.material = this.places[v.kind ?? S.kind]; world([0, 0, 0], b.uFoot.value); this.at = at; this.flat = !v.up;
   }
   // Things that are only so in the picture: foes on their marks, flattened or cowering ones, stars and sweat. Returns how to put it all back
   dressed(stage) {

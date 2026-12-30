@@ -4,20 +4,46 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Blobarian</title>
+    <meta name="theme-color" content="#6cc3ea" />
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/ui.css" />
     <link rel="stylesheet" href="/src/windows.css" />
     <style>
-      /* Phones take a moment to paint the meadow: a slime naps here until it is ready */
+      /* Phones take a moment to paint the meadow. Until then: the name, and the slime hopping up the road to the traveller, as far as the loading has come */
       #wake { display: none; }
-      @media (pointer: coarse) { #wake { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; background: #bfe3f7; } #wake i { width: 110px; height: 88px; border-radius: 50% 50% 46% 46% / 64% 64% 36% 36%; background: linear-gradient(#ffd9a6, #f4703f); box-shadow: 0 0 0 6px #5c1a2c; transform-origin: 50% 100%; animation: nap 1.1s infinite alternate ease-in-out; } }
-      @keyframes nap { to { transform: scale(1.12, .86); } }
+      @media (pointer: coarse) { #wake { display: block; } }
+      #wake { position: fixed; inset: 0; z-index: 9; overflow: hidden; background: linear-gradient(#6cc3ea, #c9ecf2 52%, #fff0c4 66%); font-family: Fredoka, system-ui, sans-serif; text-align: center; color: #fffbe6; transition: opacity .45s; user-select: none; -webkit-user-select: none; }
+      #wake.go { opacity: 0; pointer-events: none; }
+      #wake .far, #wake .near { position: absolute; left: 0; width: 100%; } #wake .far { bottom: 0; height: 52%; } #wake .near { bottom: 0; height: 36%; }
+      #wake .cloud { position: absolute; width: max(120px, 19vw); animation: drift 7s infinite alternate ease-in-out; } @keyframes drift { to { transform: translateX(26px); } }
+      #wake header { position: absolute; left: 0; right: 0; top: 9%; opacity: 0; } #wake header.in { opacity: 1; animation: land .5s cubic-bezier(.3, 1.6, .5, 1); } @keyframes land { from { transform: translateY(-26px) scale(.8); opacity: 0; } }
+      #wake .logo { font-size: min(17vw, 25vh); line-height: 1; } #wake p { margin: 1.2vh 6vw 0; text-wrap: balance; font-size: clamp(17px, 5.4vh, 26px); font-weight: 600; -webkit-text-stroke: 6px #5c1a2c; paint-order: stroke fill; }
+      #wake .lane { position: absolute; left: 50%; bottom: 15%; width: min(68vw, 620px); height: 22px; margin-left: calc(min(68vw, 620px) / -2); border-radius: 99px; background: #7a2f3c; box-shadow: 0 0 0 5px #fffbe6, 0 0 0 9px #5c1a2c, 0 15px 0 #2b0d1838; }
+      #wake .done { position: absolute; inset: 0; overflow: hidden; border-radius: 99px; } #wake .done i { position: absolute; inset: 0; border-radius: 99px; background: linear-gradient(#ffe98a, #ffb347 60%, #f4803f); }
+      #wake .done i, #wake .run { transform: translateX(-100%); transition: transform 3s cubic-bezier(.2, .6, .3, 1); } #wake .run { position: absolute; inset: 0; }
+      #wake .hop { position: absolute; right: -44px; bottom: 9px; width: 88px; transform-origin: 50% 100%; animation: hop .62s infinite cubic-bezier(.35, 0, .65, 1); } @keyframes hop { 0%, 100% { transform: scale(1.14, .82); } 22% { transform: translateY(-12px) scale(.93, 1.1); } 50% { transform: translateY(-30px); } 80% { transform: translateY(-8px) scale(.95, 1.07); } }
+      #wake .old { position: absolute; right: -62px; bottom: 6px; width: 74px; transform-origin: 50% 100%; animation: sway 1.5s infinite alternate ease-in-out; } @keyframes sway { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+      @media (max-height: 500px) { #wake .hop { width: 74px; right: -37px; } #wake .old { width: 62px; right: -54px; } }
+      @media (orientation: portrait) { #wake header { top: 19%; } #wake .lane { bottom: 21%; left: 46%; } }
+      @media (prefers-reduced-motion: reduce) { #wake :is(.hop, .old, .cloud, header) { animation: none !important; } }
     </style>
   </head>
   <body>
     <canvas id="scene"></canvas>
     <div id="ui"></div>
-    <div id="wake" role="status" aria-label="Loading"><i></i></div>
+    <div id="wake" role="status" aria-label="Blobarian is loading">
+      <svg class="cloud" style="left:-3%;top:13%" viewBox="0 0 200 80"><path d="M20 66q-20-4-14-22 6-14 24-10 6-26 34-24 18 2 24 16 26-14 42 6 6 8 4 14 32-8 48 6 12 14-8 20z" fill="#fffdf3"/></svg><svg class="cloud" style="right:-2%;top:28%;animation-delay:-4s" viewBox="0 0 200 80"><path d="M20 66q-20-4-14-22 6-14 24-10 6-26 34-24 18 2 24 16 26-14 42 6 6 8 4 14 32-8 48 6 12 14-8 20z" fill="#fffdf3"/></svg>
+      <svg class="far" viewBox="0 0 800 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 74Q110 20 230 66T470 50 680 62 800 34V200H0z" fill="#8fd3b4"/><path d="M0 112Q160 62 330 104T640 92 800 104V200H0z" fill="#79c56b"/></svg>
+      <svg class="near" viewBox="0 0 800 140" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40Q200 4 410 30T800 22V140H0z" fill="#57ab4a"/><path d="M0 92Q240 62 470 88T800 78V140H0z" fill="#3f9343"/></svg>
+      <header><span class="logo" aria-hidden="true"><span class="rind"><span class="jelly"><i style="--i:0">B</i><i style="--i:1">l</i><i style="--i:2">o</i><i style="--i:3">b</i></span><span class="savage">arian</span></span><span class="flesh"><span class="jelly"><i style="--i:0">B</i><i style="--i:1">l</i><i style="--i:2">o</i><i style="--i:3">b</i></span><span class="savage">arian</span></span></span><p>Eat the spirits. Save the traveller.</p></header>
+      <div class="lane" aria-hidden="true"><div class="done"><i></i></div><svg class="old" viewBox="0 0 120 170"><g stroke="#5c1a2c" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"><path d="M101 34v128" stroke-width="13"/><path d="M101 34v128" stroke="#b98149" stroke-width="5"/><path d="M36 72h46l16 76q-39 14-78 0z" fill="#3f9aa0"/><path d="M27 116q32 9 64 0l3 13q-35 10-70 0z" fill="#d9793f"/><circle cx="59" cy="62" r="24" fill="#f3c49a"/><path d="M38 66q21 11 42 0 2 34-21 43-23-9-21-43z" fill="#fffbe6"/><path d="M46 58q4-5 8 0M64 58q4-5 8 0" fill="none" stroke-width="5"/><path d="M6 47Q44 34 59 8q15 26 53 39-53 20-106 0z" fill="#f6d488"/></g></svg><div class="run"><svg class="hop" viewBox="0 -10 200 180"><clipPath id="wk"><path d="M100 26C110 50 188 62 188 122C188 154 150 166 100 166S12 154 12 122C12 62 90 50 100 26Z"/></clipPath><path d="M100 34q-2-14 0-22" fill="none" stroke="#5c1a2c" stroke-width="12" stroke-linecap="round"/><path d="M100 14C92 0 74-4 60 4c6 14 24 18 40 10zM100 14c8-14 26-18 40-10-6 14-24 18-40 10z" fill="#8fce4e" stroke="#5c1a2c" stroke-width="6" stroke-linejoin="round"/><path d="M100 26C110 50 188 62 188 122C188 154 150 166 100 166S12 154 12 122C12 62 90 50 100 26Z" fill="#ffc48a"/><g clip-path="url(#wk)"><path d="M0 128q100 40 200 0v50H0z" fill="#f79a62"/><path d="M34 92q12-20 34-29" fill="none" stroke="#ffe6c4" stroke-width="10" stroke-linecap="round"/></g><path d="M100 26C110 50 188 62 188 122C188 154 150 166 100 166S12 154 12 122C12 62 90 50 100 26Z" fill="none" stroke="#5c1a2c" stroke-width="7"/><path d="M72 108q11-15 22 0M136 108q11-15 22 0" fill="none" stroke="#5c1a2c" stroke-width="7" stroke-linecap="round"/><path d="M97 113h36q-1 29-18 29t-18-29z" fill="#a62c3c" stroke="#5c1a2c" stroke-width="6" stroke-linejoin="round"/></svg></div></div>
+    </div>
+    <script>
+      // How far the loading has come, from 0 to 1. The bar and the slime glide there by themselves, even while the game is busy
+      var waking = function (k) { document.querySelectorAll('#wake .done i, #wake .run').forEach(function (e) { e.style.transform = 'translateX(' + (k * 88 - 100) + '%)'; }); };
+      requestAnimationFrame(function () { requestAnimationFrame(function () { waking(0.25); }); });
+      (function (show) { Promise.all([document.fonts.load('700 40px Fredoka'), document.fonts.load('40px "New Rocker"')]).then(show, show); setTimeout(show, 1500); })(function () { var h = document.querySelector('#wake header'); if (h) h.className = 'in'; });
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

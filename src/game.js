@@ -39,14 +39,15 @@ const MEET = {
   eater: ['The Bell-Eater', 'It swims while the water is high. When the water goes, it is stranded'],
 };
 
-// The first fight teaches the moves, one at a time
+// The first fight teaches one button at a time. tap: how the same thing is said to somebody playing with fingers
 export const LESSONS = [
-  { on: 'l4', keys: 'LLLL', head: 'Full Moon', text: 'Click four times. Each click is a different cut.' },
-  { on: 'a2', keys: 'LLH^LL', head: 'Heron Rise', text: 'Click, click, right click throws it up. Keep clicking in the air.' },
-  { on: 'gulp', keys: 'E', head: 'Eat the blow', text: 'A gold flash means you can eat the attack. Press E as it lands.', attacks: true },
-  { on: 'spent', keys: 'LH', head: 'Shadow Needle', text: 'That blow left a flavour in you. Click, then right click to let it out.' },
-  { on: 'swallow', keys: 'E', head: 'Swallow', text: 'It is dazed. Get close and press E.' },
-  { on: 'share', keys: 'EQ', head: 'Share your meal', text: 'Eat a blow, then press Q. His shelter takes on what you ate, and strikes back.', attacks: true },
+  { on: 'move', keys: 'WASD', head: 'Walk', text: 'Walk around a little.', tap: 'Slide your left thumb to walk.' },
+  { on: 'light', keys: 'L', head: 'Hit', text: 'Click to hit the spirit, 4 times.', tap: 'Tap Hit, 4 times.', times: 4 },
+  { on: 'heavy', keys: 'H', head: 'Heavy hit', text: 'Right click for a big, slow hit.', tap: 'Tap Heavy for a big, slow hit.' },
+  { on: 'gulp', keys: 'E', head: 'Eat an attack', text: 'Let the spirit attack you. Time will stop. Then press E to eat it.', tap: 'Let the spirit attack you. Time will stop. Then tap Eat.', attacks: true },
+  { on: 'spent', keys: 'LH', head: 'Use what you ate', text: 'You kept its power! Click, then right click, to let it out.', tap: 'You kept its power! Tap Hit, then Heavy, to let it out.' },
+  { on: 'swallow', keys: 'E', head: 'Swallow it', text: 'It is dizzy. Go close and press E.', tap: 'It is dizzy. Go close and tap Eat.' },
+  { on: 'guard', keys: 'Q', head: 'Protect him', text: 'Press Q to put a shield on the traveller.', tap: 'Tap Shelter to put a shield on the traveller.' },
 ];
 
 export const BOONS = [
@@ -129,29 +130,40 @@ export class Game {
   endTraining() {
     if (this.phase !== 'train') return;
     this.trained = true; localStorage.setItem('trained', '1'); this.lesson = -1; this.ui.lesson(null);
-    this.spirits.forEach((s) => { s.keepAlive = false; if (s.alive) s.go('die'); });
+    this.spirits.forEach((s) => { s.keepAlive = false; if (!s.gone && s.state !== 'die' && s.state !== 'pulled') s.go('die'); });
     this.walk();
   }
   // Something worth teaching has just happened
   note(event) {
-    if (this.phase !== 'train' || this.lessonWait > 0 || LESSONS[this.lesson]?.on !== event) return;
-    this.lessonWait = event === 'share' ? 4.6 : 1.1; this.ui.lessonDone(); this.sound.rank(this.lesson);
+    const l = LESSONS[this.lesson]; if (this.phase !== 'train' || this.lessonWait > 0 || l?.on !== event) return;
+    if (l.times && ++this.tries_ < l.times) { this.ui.lessonCount(this.tries_, l.times); return; }
+    this.lessonWait = event === 'gulp' || event === 'guard' ? 1.7 : 1.2; this.ui.lessonDone(); this.sound.rank(Math.min(5, this.lesson));
   }
   teach(dt) {
-    const l = LESSONS[this.lesson];
+    const l = LESSONS[this.lesson], p = this.hero.position;
     if (this.lessonWait > 0 && (this.lessonWait -= dt) <= 0) {
       if (++this.lesson >= LESSONS.length) { this.endTraining(); return; }
-      this.ui.lesson(LESSONS[this.lesson], this.lesson, LESSONS.length);
-      if (this.lesson === 3 && !this.slots.length) this.taste('shadow');
+      this.tries_ = 0; this.walked = 0; this.wasAt = null; this.ui.lesson(LESSONS[this.lesson], this.lesson, LESSONS.length); return;
     }
     if (this.lesson < 0) return;
     let s = this.spirits.find((q) => !q.gone && q.state !== 'die' && q.state !== 'pulled');
-    if (!s) { s = this.spawn('wisp', this.hero.position, 3.5, 4.5); s.keepAlive = true; }
-    const event_ = l?.on === 'share' && this.guard.f && this.guard.left === 4; s.idle = !l?.attacks; if (l?.attacks) s.wait = Math.min(s.wait, 0.7);
-    if (l?.on === 'spent' && !this.slots.length && this.lessonWait <= 0) this.taste('shadow');
-    if (l?.on === 'swallow' && s.alive && s.air <= 0 && s.state !== 'rise') s.fall();
-    if (event_ && s.alive) s.cue = this.traveller; // one blow at the fed shelter, to show what it does
-    if (l?.attacks && s.state === 'windup' && s.atk.tell - s.t < 0.24 && this.slow.t <= 0 && this.fight.gulpT < 0) this.slow = { t: 0.5, k: 0.3 }; // room to learn the timing
+    if (!s && l.on !== 'guard' && this.lessonWait <= 0) { s = this.spawn('wisp', p, 3.5, 4.5); s.keepAlive = true; }
+    const waiting = this.lessonWait <= 0;
+    if (l.on === 'move') { if (this.wasAt) this.walked += Math.hypot(p.x - this.wasAt.x, p.z - this.wasAt.z); this.wasAt = { x: p.x, z: p.z }; if (this.walked > 3) this.note('move'); }
+    if (l.on === 'spent' && !this.slots.length && waiting) this.taste('shadow');
+    if (!s) return;
+    s.idle = !(l.attacks && waiting); if (!s.idle) s.wait = Math.min(s.wait, 0.7);
+    if (l.on === 'swallow' && s.alive && s.air <= 0 && s.state !== 'rise') s.fall();
+    // The blow hangs in the air until you eat it, so there is no timing to miss
+    this.held = l.attacks && waiting && s.state === 'windup' && s.atk.tell - s.t < 0.2 && s.position.distanceTo(p) < 5 && !this.fight.gulping;
+    if (this.held) { this.fight.cancel(); this.fight.gulpWait = 0; this.slow = { t: 0.5, k: 0.003 }; } else if (this.slow.k === 0.003) this.slow = { t: 0, k: 1 };
+  }
+  // The one button to press now, or nothing while there is only something to watch
+  get asked() {
+    const l = LESSONS[this.lesson]; if (this.phase !== 'train' || !l || this.lessonWait > 0) return '';
+    if (l.on === 'move') return 'move'; if (l.on === 'light') return 'L'; if (l.on === 'heavy') return 'H'; if (l.on === 'guard') return 'Q';
+    if (l.on === 'gulp') return this.held ? 'E' : ''; if (l.on === 'swallow') return this.morsel() ? 'E' : '';
+    return this.fight.chain.at(-1) === 'L' && this.fight.open ? 'H' : 'L';
   }
   walk() {
     this.phase = 'walk';
@@ -451,6 +463,7 @@ export class Game {
     }
     if (readBy) { this.ui.move('They read that move', 'Finish another way', '#ff9a7a'); this.flow = Math.max(0, this.flow - 12); }
     if (m.end && i === 0) { this.finishes.push(m.id); if (this.finishes.length > 3) this.finishes.shift(); }
+    if (this.phase === 'train' && i === 0 && (landed || this.spirits.some((s) => s.position.distanceTo(p) < 6))) this.note(this.fight.chain.at(-1) === 'H' ? 'heavy' : 'light'); // a near miss counts while learning
     if (landed) {
       this.comboHits = (this.comboHits ?? 0) + landed;
       this.gain((m.end ? 11 : 4.5) + landed * 1.5, m.as ?? m.id);
@@ -767,17 +780,18 @@ export class Game {
   }
 
   // Draw one of everything before play starts, so nothing stutters the first time it appears
-  warm(draw) {
+  async warm(draw, prepare) {
     const p = this.hero.position, at = p.clone().setY(p.y + 1), all = Object.keys(KINDS).map((k, i) => { const s = new Spirit(this.scene, k, p.x - 2 + i * 0.8, p.z - 3); s.setDissolve(0.5); s.ring.visible = true; return s; });
-    this.theatre.back.visible = true; this.theatre.back.layers.enable(0);
+    this.theatre.back.visible = true; this.theatre.back.layers.enable(0); const places = this.theatre.places.slice(1).map((m) => { const o = new THREE.Mesh(this.theatre.back.geometry, m); o.renderOrder = -1000; this.scene.add(o); return o; });
     const props = this.theatre.props; props.forEach((o) => { o.visible = true; o.position.copy(at); }); const pad = new THREE.Mesh(new THREE.CircleGeometry(0.1, 3), this.padPaint()); pad.position.copy(at); this.scene.add(pad); this.gale(0); const orb = new Orb(this.scene, at, at.clone().setX(at.x + 1), 0), { slime, person } = this.hero, seen = [...this.patches.meshes, this.twin.mesh, this.shield.mesh, this.shield.bits, ...this.intro.parts, ...this.flourish.flowers, slime.root, person.root, ...Object.values(slime.weapons), ...Object.values(slime.worn), person.drawn, ...person.ribbons.map((r) => r.mesh)].map((o) => [o, o.visible]);
     seen.forEach(([o]) => { o.visible = true; });
     this.strokes.ring(at, 2); this.strokes.spark(at, 1, '#ffffff'); this.strokes.slash(at, 2, 0.3, 0); this.strokes.glint(at, true); this.strokes.shade(p, 0); this.strokes.moon(at, 2, 0); this.strokes.splash(at, 2); this.strokes.update(0.05, this.camera);
     this.bursts.spray(at, ['#ffffff'], 4, { speed: 1, size: 0.05 });
     const hid = []; this.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; hid.push(o); } });
+    if (prepare) await prepare(); // on a phone the paints are mixed in the background, so the loading screen keeps moving
     draw(); for (const s of all) for (const m of s.paints) { m.uniforms.uGhost.value = 0.7; m.uniforms.uAt.value.set(s.position.x, s.position.y, s.position.z, 1.9); } draw(); /* and again as beaten spirits: graphics drivers rebuild a paint the first time it glows, which was felt as a catch at the first kill */ for (const p of this.finish.renderer.info.programs) p.usedTimes++; /* kept for good: else each is thrown away with the last thing that used it, and made again, with a catch in the picture, for the next */ this.theatre.back.visible = false; this.theatre.back.layers.set(3); props.forEach((o) => { o.visible = false; });
     hid.forEach((o) => { o.frustumCulled = true; }); seen.forEach(([o, v]) => { o.visible = v; });
-    all.forEach((s) => s.remove()); this.scene.remove(pad); for (const q of this.gales) this.scene.remove(q.mesh); this.gales = []; orb.remove(); this.strokes.update(9, this.camera);
+    all.forEach((s) => s.remove()); this.scene.remove(pad, ...places); for (const q of this.gales) this.scene.remove(q.mesh); this.gales = []; orb.remove(); this.strokes.update(9, this.camera);
   }
 
   /* -------------------------------------------------------------- spirits */

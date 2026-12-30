@@ -84,7 +84,7 @@ export class Touch {
   check(inPlay) { const t = mode.on && inPlay && !this.upright && innerWidth < innerHeight && innerWidth < 600; if (t === this.turn.hidden) { this.turn.hidden = !t; this.let(); } return t; }
   // Which button to press next glows; the one that answers the blow on its way glows harder
   show(next, now, food) {
-    const s = `${next}|${now}|${food}`; if (s === this.shown) return; this.shown = s;
+    const s = `${next}|${now}|${food}`; if (s === this.shown) return; this.shown = s; this.base.classList.toggle('next', next === 'move');
     for (const [k, b] of Object.entries(this.keys)) { b.classList.toggle('next', k === next); b.classList.toggle('now', k === now || (k === 'E' && food && !now)); }
   }
   // The whole screen, sideways, where the browser allows it

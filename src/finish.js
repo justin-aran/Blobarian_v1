@@ -1,17 +1,19 @@
 // Finishing: brush-like smoothing, soft distance, shafts of sun, glow from bright paint, light spill, canvas grain.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { sunDir } from './paint.js';
+import { noiseGlsl, shared, sunDir } from './paint.js';
 import { MASK } from './burst.js';
 import { lite } from './touch.js';
 
 const vert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
+const RAYS = lite ? 12 : 26;
+
 export class Finish {
   constructor(renderer) {
     this.renderer = renderer;
-    const opts = { type: THREE.HalfFloatType, depthBuffer: false };
-    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: lite ? 2 : 4 });
+    const opts = { type: lite ? THREE.UnsignedByteType : THREE.HalfFloatType, depthBuffer: false };
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: opts.type, samples: lite ? 0 : 4 });
     this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.a = new THREE.WebGLRenderTarget(4, 4, opts);
     this.b = new THREE.WebGLRenderTarget(4, 4, opts);
@@ -33,15 +35,16 @@ export class Finish {
       fragmentShader: /* glsl */ `
         varying vec2 vUv; uniform sampler2D tDepth; uniform vec3 uSunAt;
         void main() {
-          vec2 d = (uSunAt.xy - vUv) / 26.0 * 0.85, p = vUv + d * fract(sin(dot(vUv, vec2(12.99, 78.23)) * 431.0) * 437.5);
+          vec2 d = (uSunAt.xy - vUv) / ${RAYS}.0 * 0.85, p = vUv + d * fract(sin(dot(vUv, vec2(12.99, 78.23)) * 431.0) * 437.5);
           float s = 0.0, w = 1.0, n = 0.0;
-          for (int i = 0; i < 26; i++) { s += step(0.99999, texture2D(tDepth, clamp(p, 0.001, 0.999)).x) * w; n += w; p += d; w *= 0.96; }
+          for (int i = 0; i < ${RAYS}; i++) { s += step(0.99999, texture2D(tDepth, clamp(p, 0.001, 0.999)).x) * w; n += w; p += d; w *= ${lite ? '0.915' : '0.96'}; }
           gl_FragColor = vec4(vec3(s / n * uSunAt.z), 1.0);
         }
       `,
     }));
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: {
+        ...(lite ? { uNoise: shared.uNoise } : {}),
         tMap: { value: this.main.texture }, tDepth: { value: this.main.depthTexture }, tSoft: { value: this.a.texture }, tRays: { value: this.rays.texture }, uPaint: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGloom: { value: new THREE.Vector3(0, 1, 0) }, uMist: { value: new THREE.Vector3() }, uLift: { value: new THREE.Vector3() }, uDark: { value: 0 }, uHurt: { value: 0 }, uInk: { value: 0 }, uImpact: { value: 0 }, uLines: { value: 0 }, uSeed: { value: 0 }, uBurst: { value: 0 }, uBurstAt: { value: 5 }, uBurstCol: { value: new THREE.Color('#e8643a') },
         uStage: { value: 0 }, uShape: { value: 0 }, uWax: { value: 0 }, uCut: { value: 0 }, uSlant: { value: 0 }, uMidst: { value: new THREE.Vector2(0.5, 0.5) }, uRim: { value: new THREE.Color() },
         uSize: { value: new THREE.Vector2() }, uSunAt: { value: new THREE.Vector3() }, uNear: { value: 0.1 }, uFar: { value: 1 }, uFocus: { value: 6 },
@@ -51,10 +54,7 @@ export class Finish {
         varying vec2 vUv;
         uniform sampler2D tMap, tDepth, tSoft, tRays; uniform float uPaint, uDark, uHurt, uInk, uImpact, uLines, uSeed, uBurst, uBurstAt; uniform vec3 uBurstCol, uTint, uLift, uGloom, uMist; uniform vec2 uSize; uniform vec3 uSunAt; uniform float uNear, uFar, uFocus;
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-        float noise(vec2 p) {
-          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-        }
+        ${noiseGlsl}
         ${MASK}
         // Kuwahara filter: each pixel takes the calmest of four neighbouring patches,
         // which gathers detail into flat, hard-edged strokes.
@@ -63,8 +63,8 @@ export class Finish {
           for (int q = 0; q < 4; q++) {
             vec2 dir = vec2(q < 2 ? -1.0 : 1.0, q % 2 == 0 ? -1.0 : 1.0) * px;
             vec3 m = vec3(0.0), s = vec3(0.0);
-            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 c = texture2D(tMap, vUv + dir * vec2(float(i), float(j))).rgb; m += c; s += c * c; }
-            m /= 9.0; s = abs(s / 9.0 - m * m);
+            ${lite ? 'for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) { vec3 c = texture2D(tMap, vUv + dir * (0.5 + 1.25 * vec2(float(i), float(j)))).rgb; m += c; s += c * c; } m *= 0.25; s = abs(s * 0.25 - m * m);' : `for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 c = texture2D(tMap, vUv + dir * vec2(float(i), float(j))).rgb; m += c; s += c * c; }
+            m /= 9.0; s = abs(s / 9.0 - m * m);`}
             float w = 1.0 / (0.00002 + pow(s.r + s.g + s.b, 2.0));
             sum += m * w; total += w;
           }
@@ -137,6 +137,7 @@ export class Finish {
       `,
     }));
   }
+  get passes() { return [this.blur, this.shafts, this.quad].map((q) => new THREE.Mesh(new THREE.PlaneGeometry(2, 2), q.material)); } // for getting their paints ready
   setSize(w, h) {
     this.main.setSize(w, h);
     const qw = Math.max(1, w >> 2), qh = Math.max(1, h >> 2);
@@ -147,7 +148,7 @@ export class Finish {
     const r = this.renderer, u = this.quad.material.uniforms, bu = this.blur.material.uniforms;
     r.setRenderTarget(this.main); r.render(scene, camera);
     let src = this.main.texture;
-    for (const k of [1, 2]) for (const [dst, x, y] of [[this.b, k, 0], [this.a, 0, k]]) {
+    for (const k of lite ? [1.5] : [1, 2]) for (const [dst, x, y] of [[this.b, k, 0], [this.a, 0, k]]) {
       bu.tMap.value = src; bu.uStep.value.set(x / this.a.width, y / this.a.height);
       r.setRenderTarget(dst); this.blur.render(r);
       src = dst.texture;
@@ -158,7 +159,7 @@ export class Finish {
     u.uSunAt.value.set(s.x * 0.5 + 0.5, Math.min(s.y * 0.5 + 0.5, 1.1), THREE.MathUtils.smoothstep(front, 0.05, 0.6));
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = focus;
     this.shafts.material.uniforms.uSunAt.value.copy(u.uSunAt.value);
-    r.setRenderTarget(this.rays); this.shafts.render(r);
+    const shine = u.uSunAt.value.z > 0.004; if (shine || !lite || !this.dull) { r.setRenderTarget(this.rays); this.shafts.render(r); } this.dull = !shine; // no need to draw a sun that is behind you
     const echo = u.uStage.value <= 0 && this.echo?.needs() ? this.echo : null; // the last blow of a gate (lasthit.js) belongs to the world, and a finishing move's stage lies over it
     r.setRenderTarget(echo ? echo.into(r) : null); if (over) r.autoClear = false; this.quad.render(r); if (echo) echo.draw(r, scene, camera);
   }

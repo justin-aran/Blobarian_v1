@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glsl, shared, toon, groundHeight as terrainHeight, pathX, sunDir, NEAR_TILE, STANDS } from './paint.js';
 import { seeded } from './rand.js';
-import { makeDrowned } from './terraces.js';
+import { makeDrowned, tidy } from './terraces.js';
+import { flock } from './fuse.js';
+import { lite } from './touch.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const quad = () => {
@@ -25,6 +27,7 @@ const LEAVES = {
 const DUSK = [['#10404c', '#216a66', '#9ac46a', '#ffe59a'], ['#14444a', '#2f7d66', '#b4cf5e', '#ffe9a4'], ['#5a2150', '#b4477e', '#ffa3b4', '#ffe4cc']];
 
 function foliageMesh(dabs, wet) {
+  if (lite) dabs = dabs.filter((d, i) => i % 9 < 5).map((d) => ({ ...d, r: [d.r[0], d.r[1], d.r[2] * 1.28, d.r[3]] })); // fewer, bigger dabs
   const n = dabs.length, geo = quad();
   const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), rnd = new Float32Array(n * 4), kind = new Float32Array(n);
   dabs.forEach((d, i) => { pos.set(d.p, i * 3); nrm.set(d.n, i * 3); rnd.set(d.r, i * 4); kind[i] = d.k; });
@@ -251,7 +254,7 @@ function makeLandmarks(out, wet) {
     out.blockers.push({ x, z, r: 0.24 });
   });
   // Stretches of old fence
-  if (wet) { out.move = makeDrowned({ group, add, at, gate, out, paints: { wood, dark, stone, rope, always, cream, coral } }); return group; }
+  if (wet) { out.move = makeDrowned({ group, add, at, gate, out, paints: { wood, dark, stone, rope, always, cream, coral } }); if (lite) flock(group, new Set([coral, teal, cream])); return group; }
   const rails = [];
   for (const [z0, s] of [[-6.5, -1], [10.5, 1], [-24, 1], [-48, -1], [-73, 1], [-96, -1]]) {
     let prev = null;
@@ -265,6 +268,7 @@ function makeLandmarks(out, wet) {
     }
   }
   add(group, mergeGeometries(rails), dark);
+  if (lite) { tidy(group, new Set([wood, dark, rope, stone, always, ...out.lamps]), new Set(), 68); flock(group, new Set([coral, teal, cream])); }
   return group;
 }
 

@@ -139,9 +139,9 @@ export function makeDrowned({ group, add, at, gate, paints: { wood, dark, stone,
 }
 
 // Hundreds of small still pieces become a few big ones, by paint and by stretch of road: far fewer things to draw
-function tidy(root, paints, moving) {
+export function tidy(root, paints, moving, reach = 34) {
   root.updateMatrixWorld(true); const back = root.matrixWorld.clone().invert(), piles = new Map(), at = new THREE.Vector3();
-  const walk = (o) => { if (moving.has(o)) return; if (o.isMesh && !o.isInstancedMesh && paints.has(o.material) && o.visible) { const k = `${o.material.id}/${Math.round(at.setFromMatrixPosition(o.matrixWorld).z / 34)}`; if (!piles.has(k)) piles.set(k, []); piles.get(k).push(o); } o.children.forEach(walk); };
+  const walk = (o) => { if (moving.has(o)) return; if (o.isMesh && !o.isInstancedMesh && paints.has(o.material) && o.visible) { const k = `${o.material.id}/${Math.round(at.setFromMatrixPosition(o.matrixWorld).z / reach)}`; if (!piles.has(k)) piles.set(k, []); piles.get(k).push(o); } o.children.forEach(walk); };
   walk(root);
   for (const list of piles.values()) {
     if (list.length < 2) continue;

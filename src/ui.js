@@ -140,9 +140,10 @@ export class UI {
   lesson(l, i, n) {
     this.show('#lesson', !!l); this.$('#lesson').classList.remove('done');
     if (!l) return;
-    this.$('#step').textContent = `Training ${i + 1} of ${n}`; this.$('#lesson strong').textContent = l.head; this.$('#lesson .combo').innerHTML = keys(l.keys); this.$('#lesson p').textContent = words(l.text);
+    this.$('#step').innerHTML = `Training ${i + 1} of ${n}<i class="dots">${Array.from({ length: n }, (_, k) => `<u class="${k < i ? 'on' : k === i ? 'at' : ''}"></u>`).join('')}</i>`; this.$('#lesson strong').textContent = l.head; this.$('#lesson .combo').innerHTML = l.on === 'move' && mode.on ? '' : keys(l.keys) + (l.times ? `<b class="count">0/${l.times}</b>` : ''); this.$('#lesson p').textContent = mode.on ? l.tap : l.text; this.pop(this.$('#lesson'));
   }
-  lessonDone() { this.$('#lesson').classList.add('done'); }
+  lessonCount(n, of) { const e = this.$('#lesson .count'); if (e) { e.textContent = `${n}/${of}`; this.pop(e); } }
+  lessonDone() { this.$('#lesson').classList.add('done'); this.$('#lesson strong').textContent = 'Well done!'; const e = this.$('#lesson .count'); if (e) e.textContent = e.textContent.replace(/^\d/, e.textContent.slice(-1)); }
 
   bars(you, old, stage, phase, game) {
     this.stage = stage;
@@ -172,9 +173,9 @@ export class UI {
   used(e) { e.classList.remove('used'); void e.offsetWidth; e.classList.add('used'); }
   // Every combo open from here. Lit: pressed. Pulsing: press this next.
   coach(game, on) {
-    const g = on ? this.guide.read(game) : null, show = g && this.guiding, f = game.fight;
+    const g = on ? this.guide.read(game) : null, learn = game.phase === 'train', show = g && this.guiding && !learn, f = game.fight;
     this.set('guideOn', !!show, (y) => this.$('#hud').classList.toggle('guided', y));
-    this.set('hint', on ? g.next : '', (n) => { for (const k of ['L', 'H']) this.opts[k].el.classList.toggle('hint', n === k); });
+    this.$('#hud').classList.toggle('learn', learn); this.set('hint', on && !learn ? g.next : '', (n) => { for (const k of ['L', 'H']) this.opts[k].el.classList.toggle('hint', n === k); });
     if (show) {
       this.set('guide', g.list.map((r) => r.keys + r.left.length).join() + '|' + g.goal?.keys, () => {
         this.$('#guide').innerHTML = g.list.map((r) => { const n = r.keys.length - r.left.length; return `<div class="way${r === g.goal ? ' goal' : ''}${r.left ? '' : ' won'}"><span>${[...r.keys].map((k, i) => `<i class="mouse ${k} ${i < n ? 'done' : i === n ? 'next' : ''}"></i>`).join('')}</span><strong>${r.name}</strong><u></u></div>`; }).join('');
@@ -183,9 +184,9 @@ export class UI {
       if (this.link) this.link.style.transform = `scaleX(${!g.done ? 0 : f.cur ? 1 : Math.max(0, 1 - f.idle / 0.42)})`;
     }
     // A blow on its way: the ring closes on the key as it lands
-    const t = on ? threat(game) : null, e = this.$('#react');
-    this.set('react', t?.key ?? '', (k) => { e.hidden = !k; if (k) { e.className = k; e.querySelector('b').textContent = k; e.querySelector('span').textContent = { E: 'Eat it', C: 'Dash away', Q: game.meal ? 'Share it' : 'Shield him', Space: 'Jump' }[k]; } });
-    this.touch?.show(on ? g.next : '', t?.key ?? '', on && !!this.morsel);
+    const ask = learn ? game.asked : '', t = learn ? (ask && ask !== 'move' ? { key: ask, k: 0 } : null) : on ? threat(game) : null, e = this.$('#react');
+    this.set('react', (t?.key ?? '') + (learn ? '+' : ''), (v) => { const k = v.replace('+', ''); e.hidden = !k; if (k) { e.className = learn ? `${k} asked` : k; if (k === 'L' || k === 'H') e.querySelector('b').innerHTML = mouse(k); else e.querySelector('b').textContent = k; e.querySelector('span').textContent = learn ? (mode.on ? `Tap ${NAMES[k]}` : k === 'L' ? 'Click' : k === 'H' ? 'Right click' : `Press ${k}`) : { E: 'Eat it', C: 'Dash away', Q: game.meal ? 'Share it' : 'Shield him', Space: 'Jump' }[k]; } });
+    this.touch?.show(learn ? ask : on ? g.next : '', t?.key ?? '', on && !learn && !!this.morsel);
     if (t) e.querySelector('i').style.scale = 1 + Math.max(0, t.k) * 1.6;
   }
   burst(name, combo, colour, T) { const e = this.$('#burst'); e.querySelector('strong').textContent = name; e.querySelector('span').innerHTML = keys(combo); e.style.setProperty('--c', colour); e.style.setProperty('--t', `${T}s`); this.$('#say').classList.remove('show'); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }

@@ -11,12 +11,14 @@ export class Fight {
     this.buf = { L: 0, H: 0 }; this.gulpT = -1; this.gulpWait = 0; this.dashT = 0; this.sinceDash = 9; this.dir = { x: 0, z: 0 };
   }
   press(k) { this.buf[k] = 0.3; }
+  get link() { return this.game.phase === 'train' ? 2.5 : LINK; } // a learner may take their time between presses
+  get open() { return !!this.cur || this.idle < this.link; }
   get busy() { return !!this.cur || this.gulpT >= 0; }
   get gulping() { return this.gulpT >= 0 && this.gulpT < 0.3 * this.game.stats.gullet; }
   get dashing() { return this.dashT > 0; }
   // What each button would do right now, for the hint on screen
   options() {
-    const from = this.cur ?? (this.idle < LINK ? this.last : null);
+    const from = this.cur ?? (this.idle < this.link ? this.last : null);
     if (from) return { L: from.next.L, H: from.next.H };
     return this.body.grounded ? { L: 'l1', H: 'h1' } : { L: 'a1', H: 'star' };
   }
@@ -38,7 +40,7 @@ export class Fight {
     const g = this.game;
     if (k === 'L' && g.counter > 0) return MOVES.answer;
     if (k === 'L' && this.sinceDash < 0.34 && this.body.grounded) return MOVES.slip;
-    const from = this.cur ?? (this.idle < LINK ? this.last : null), id = from?.next[k];
+    const from = this.cur ?? (this.idle < this.link ? this.last : null), id = from?.next[k];
     if (id && (MOVES[id].air === true) === !this.body.grounded) return MOVES[id];
     if (this.body.grounded) return MOVES[k === 'L' ? 'l1' : 'h1'];
     if (k === 'H') return MOVES.star;
@@ -48,7 +50,7 @@ export class Fight {
   vary(m) { const l = LOOKS[m.id]; if (!l || l.length < 2 || this.game.phase === 'train') return m; const pool = l.filter((id) => id !== this.looked?.[m.id] && (!MOVES[id].human || this.hero.human)), id = pool[Math.floor(Math.random() * pool.length)]; (this.looked ??= {})[m.id] = id; return MOVES[id]; }
   start(m, k, want, go = false) {
     const { game: g, hero, body } = this, p = hero.position;
-    const fresh = !(this.cur ?? (this.idle < LINK ? this.last : null))?.next[k];
+    const fresh = !(this.cur ?? (this.idle < this.link ? this.last : null))?.next[k];
     if (fresh) { this.chain = []; g.comboHits = 0; }
     if (m.end && !go) { // a combo finished: time stops for its burst, then the blow falls
       const foe = g.aim(want.len ? Math.atan2(want.x, want.z) : hero.heading, 7, m.air);

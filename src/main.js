@@ -25,7 +25,9 @@ const { clamp, damp } = THREE.MathUtils;
 const turnBy = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 const canvas = document.getElementById('scene');
-if (lite && !document.hidden) await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); // a phone needs a while from here on, so let the sleeping slime show first
+// A phone needs a while from here on. Between the big jobs the loading screen gets a moment to move on
+const show = async (k) => { if (!lite || document.hidden) return; window.waking?.(k); for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); };
+await show(0.35);
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -41,6 +43,7 @@ const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 400);
 const finish = new Finish(renderer);
 const sunShadow = new SunShadow(renderer);
 const progress = new Progress(); let road = progress.last, world = makeWorld(scene, LEVELS[road]);
+await show(0.5);
 const ui = new UI(), sound = new Sound();
 
 const hero = new Avatar(scene), traveller = new Person(scene, PILGRIM);
@@ -62,6 +65,7 @@ title.toy = new Toy(shop.e, camera, hero, { sound, cry: (name, how) => game.cry(
 const focusShop = () => ui.$('#shop .kinds [aria-selected=true]')?.focus({ preventScroll: true });
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.start(), { once: true }); // browsers allow no music before the first press
 
+await show(0.65);
 const focus = new THREE.Vector3();
 
 function place() {
@@ -287,12 +291,27 @@ function step(dt, real = dt) {
 /* ------------------------------------------------------- size and frames */
 
 let quality = Math.min(1, (+localStorage.getItem('sharp') || 1) / 0.75), unfit = false; // start one step above what this computer settled on last time
+// A phone changes gear instead: how many pixels, and how much of the grass. It remembers the one that suited it
+const GEARS = [[0.62e6, 1], [0.5e6, 0.85], [0.4e6, 0.7], [0.3e6, 0.55], [0.22e6, 0.4]], gears = { now: clamp(Math.round(+localStorage.getItem('gear')) || 0, 0, 4), from: null, pace: 0, t: 0, n: 0, fine: 0, rest: 0, tried: false };
+if (lite) quality = 1;
+function shift(raw) {
+  const q = gears; q.rest -= raw; q.t += raw; q.n++; if (q.t < 1.2) return; const mean = q.t / q.n, go = (to) => { q.now = to; unfit = true; q.fine = 0; }; q.t = q.n = 0;
+  if (mean > 1 / 50) {
+    q.fine = 0; if (q.up) { q.up = false; q.tried = true; go(q.now + 1); return; } // that was too much to ask
+    if (q.rest > 0) return; if (q.from === null) { q.from = q.now; q.pace = mean; }
+    else if (q.now - q.from >= 2 && mean > q.pace * 0.93) { go(q.from); q.from = null; q.rest = 60; return; } // no help: the screen itself is slow (a phone saving power, say), so it may as well look good
+    if (q.now < GEARS.length - 1) go(q.now + 1); else { q.from = null; q.rest = 20; }
+  } else {
+    q.from = null; q.fine += 1.2; if (q.fine > 6) localStorage.setItem('gear', q.now); if (q.fine > 18) q.up = false;
+    if (q.fine > 20 && mean < 1 / 57 && q.now > 0 && !q.tried) { q.up = true; go(q.now - 1); }
+  }
+}
 function resize() {
-  const budget = Math.sqrt((lite ? 0.9e6 : 1.5e6) / (innerWidth * innerHeight)); // at most 1.5 million pixels, fewer in the hand
+  const budget = Math.sqrt((lite ? GEARS[gears.now][0] : 1.5e6) / (innerWidth * innerHeight)); // at most 1.5 million pixels, fewer in the hand
   const ratio = Math.min(devicePixelRatio || 1, 1.5, budget) * quality;
   const w = Math.max(1, Math.round(innerWidth * ratio)), h = Math.max(1, Math.round(innerHeight * ratio));
   renderer.setSize(w, h, false);
-  finish.setSize(w, h);
+  finish.setSize(w, h); if (lite) world.mow(GEARS[gears.now][1]);
   camera.aspect = w / h;
   camera.fov = camera.aspect < 1 ? 55 : 40;
   camera.updateProjectionMatrix();
@@ -300,13 +319,13 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-const draw = () => { sunShadow.render(scene, hero.position); game.theatre.render(finish, scene, camera, view.dist); };
+const draw = () => { if (lite) world.ready(renderer); sunShadow.render(scene, hero.position); game.theatre.render(finish, scene, camera, view.dist); };
 
 // Lower the resolution if the machine cannot hold a smooth frame rate. If that does not
 // help, the limit is elsewhere (a capped display, say), so put the sharpness back.
 let last = performance.now(), pace = 1 / 60, since = 0, trial = null, rest = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); if (lite && now - last < 9.5) return; // screens that ask for 120 pictures a second get 60, which spares the battery and keeps the phone cool
   if (unfit) { unfit = false; resize(); } // changing size wipes the picture, so only ever just before a new one is drawn
   const raw = (now - last) / 1000;
   last = now;
@@ -318,19 +337,20 @@ function frame(now) {
   if (raw > 0.25) return;
   pace += (raw - pace) * 0.04;
   rest -= raw; if (game.intro.on || game.echo.on || game.morph || game.theatre.locked) { since = 0; return; } // never in the middle of a scene: changing size makes the picture catch
+  if (lite) { if (!paused) shift(raw); return; }
   since += raw;
   if (since < 2.5) return;
   if (trial && pace > trial.pace * 0.93) { quality = trial.quality; trial = null; rest = 30; since = 0; unfit = true; }
-  else if (pace > 1 / 50 && rest <= 0 && quality > (lite ? 0.36 : 0.5)) { trial = { pace, quality }; quality *= 0.75; since = 0; unfit = true; }
+  else if (pace > 1 / 50 && rest <= 0 && quality > 0.5) { trial = { pace, quality }; quality *= 0.75; since = 0; unfit = true; }
   else { if (trial || quality === 1) localStorage.setItem('sharp', quality); trial = null; }
 }
 resize();
 step(1 / 60);
-game.warm(draw);
-document.getElementById('wake')?.remove();
+await show(0.75); if (lite) await game.warm(draw, async () => { const all = [renderer.compileAsync(scene, camera), ...finish.passes.map((m) => renderer.compileAsync(m, camera))]; await Promise.race([Promise.all(all).catch(() => {}), new Promise((r) => setTimeout(r, 20000))]); await show(0.95); }); else game.warm(draw);
+{ const e = document.getElementById('wake'); if (lite) { window.waking?.(1); setTimeout(() => e?.classList.add('go'), Math.max(500, 1800 - performance.now())); setTimeout(() => e?.remove(), Math.max(500, 1800 - performance.now()) + 480); } else e?.remove(); }
 requestAnimationFrame(frame);
 // Screens that need the cursor
 const freeCursor = () => { if (['boon', 'won', 'lost'].includes(game.phase) && locked()) document.exitPointerLock(); canvas.style.cursor = playing() ? 'none' : ''; requestAnimationFrame(freeCursor); };
 freeCursor(); game.resumed = () => capture();
 
-if (import.meta.env.DEV) window.lab = { touch, belly, jars, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, get quality() { return quality; }, get pace() { return pace; } };
+if (import.meta.env.DEV) window.lab = { touch, belly, jars, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, gears, shift, get quality() { return quality; }, get pace() { return pace; } };

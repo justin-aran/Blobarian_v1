@@ -1,5 +1,6 @@
 // Sky with painted hills and clouds, ground, grass, stones and drifting pollen.
 import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glsl, shared, toon, groundHeight, depthAt, setLand, NEAR_TILE, MAX_SHADOWS } from './paint.js';
 import { makeNature } from './nature.js';
@@ -14,6 +15,25 @@ const SKIES = [
   { high: '0.45, 0.77, 0.98', near: '0.84, 0.88, 0.99', sun: '1.0, 0.985, 0.94', low: '0.93, 0.97, 1.0', wisp: '1.0, 1.0, 1.0', cloud: ['0.70, 0.80, 0.97', '1.0, 0.99, 0.95', '1.0, 0.92, 0.80'], glow: '1.0, 0.93, 0.75', hills: [['0.58, 0.79, 0.90', '0.83, 0.93, 0.94'], ['0.42, 0.73, 0.78', '0.72, 0.90, 0.86'], ['0.10, 0.43, 0.50', '0.50, 0.79, 0.71']] },
   { high: '0.40, 0.40, 0.64', near: '0.74, 0.56, 0.70', sun: '1.0, 0.80, 0.60', low: '0.97, 0.74, 0.68', wisp: '0.98, 0.80, 0.80', cloud: ['0.38, 0.32, 0.54', '0.93, 0.66, 0.68', '1.0, 0.74, 0.52'], glow: '1.0, 0.70, 0.42', hills: [['0.52, 0.45, 0.66', '0.88, 0.66, 0.68'], ['0.33, 0.38, 0.58', '0.66, 0.58, 0.66'], ['0.09, 0.28, 0.38', '0.30, 0.50, 0.52']] },
 ];
+
+// On a phone the sky is painted once, all the way round, and then only looked at. It is painted again, a strip at a time, as the rain comes and goes
+class SkyPicture {
+  constructor(mat, land) {
+    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: shared, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: mat.fragmentShader.replace('varying vec3 vD;', 'varying vec2 vAt;').replace('vec3 d = normalize(vD);', 'float turn_ = vAt.x * 6.2831853, up_ = vAt.y * 1.1 - 0.1; vec3 d = vec3(sin(turn_) * sqrt(1.0 - up_ * up_), up_, cos(turn_) * sqrt(1.0 - up_ * up_));') }));
+    this.to = new THREE.WebGLRenderTarget(land ? 2048 : 4096, land ? 768 : 1024, { depthBuffer: false, wrapS: THREE.RepeatWrapping }); this.rain = -1; this.strip = -1;
+    this.paint = new THREE.ShaderMaterial({ uniforms: { tSky: { value: this.to.texture } }, side: THREE.BackSide, depthWrite: false, vertexShader: mat.vertexShader,
+      fragmentShader: 'varying vec3 vD; uniform sampler2D tSky; void main() { vec3 d = normalize(vD); gl_FragColor = textureLod(tSky, vec2(atan(d.x, d.z) / 6.2831853, (d.y + 0.1) / 1.1), 0.0); }' });
+  }
+  ready(r) {
+    const first = this.rain < 0, N = 24, t = this.to; if (this.strip < 0) { if (Math.abs(this.rain - shared.uRain.value) < 0.04) return; this.rain = shared.uRain.value; this.strip = 0; }
+    const auto = r.autoClear; r.autoClear = false; r.setRenderTarget(t);
+    t.scissorTest = !first; if (!first) { t.scissor.set((this.strip * t.width) / N, 0, t.width / N, t.height); r.setRenderTarget(t); }
+    this.quad.render(r); r.autoClear = auto; r.setRenderTarget(null); t.scissorTest = false; if (first || ++this.strip >= N) this.strip = -1;
+  }
+  dispose() { this.to.dispose(); this.quad.material.dispose(); this.quad.dispose(); }
+}
 
 function makeSky(land) {
   const C = SKIES[land];
@@ -87,7 +107,8 @@ function makeSky(land) {
       }
     `,
   });
-  const m = new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), mat);
+  const sky = lite ? new SkyPicture(mat, land) : null;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), sky?.paint ?? mat); m.picture = sky;
   m.frustumCulled = false;
   m.renderOrder = 10; // last of the solid things, so only the sky that shows is painted
   return m;
@@ -171,7 +192,7 @@ function makeGround(land, near) {
 }
 
 // Phones grow fewer, wider blades: less than half the work, and still a meadow
-const THIN = lite ? 0.42 : 1, WIDE = lite ? 1.45 : 1;
+const THIN = lite ? 0.27 : 1, WIDE = lite ? 1.75 : 1;
 function bladeGeometry(segments) {
   const pos = [], idx = [];
   for (let i = 0; i < segments; i++) {
@@ -431,13 +452,15 @@ export function makeWorld(scene, level) {
   setLand(level);
   const land = level.land, group = new THREE.Group(), cut = makeCutMap(), grounds = land ? [makeGround(land, false), makeGround(land, true)] : [makeGround(land, false)];
   const props = land ? { group: new THREE.Group(), blockers: [] } : makeProps(), nature = makeNature(level), pollen = makePollen(), clippings = makeClippings(), water = land ? makeWater(hazeColour) : null;
-  group.add(makeSky(land), ...grounds, props.group, nature.group, pollen, clippings.mesh);
+  const sky = makeSky(land), grass = [];
+  group.add(sky, ...grounds, props.group, nature.group, pollen, clippings.mesh);
   if (land) group.add(water, makeRain());
-  group.add(makeGrass({ count: Math.round((land ? 60000 : 95000) * THIN), tile: NEAR_TILE, segments: lite ? 4 : land ? 5 : 7, near: true, seed: 1, width: 0.021 * WIDE, cut: cut.tex }));
-  group.add(makeGrass({ count: Math.round((land ? 52000 : 80000) * THIN), tile: 130, segments: lite ? 2 : 3, near: false, seed: 2, width: 0.075 * WIDE, cut: cut.tex }));
-  scene.add(group);
+  grass.push(makeGrass({ count: Math.round((land ? 60000 : 95000) * THIN), tile: NEAR_TILE, segments: lite ? 3 : land ? 5 : 7, near: true, seed: 1, width: 0.021 * WIDE, cut: cut.tex }));
+  grass.push(makeGrass({ count: Math.round((land ? 52000 : 80000) * THIN), tile: 130, segments: lite ? 1 : 3, near: false, seed: 2, width: 0.075 * WIDE, cut: cut.tex }));
+  group.add(...grass); const full = grass.map((g) => g.geometry.instanceCount); scene.add(group);
 
   return {
+    ready(r) { sky.picture?.ready(r); }, mow(k) { grass.forEach((g, i) => { g.geometry.instanceCount = Math.round(full[i] * k); }); }, // how much of the grass stands
     level, group, blockers: [...props.blockers, ...nature.blockers],
     pollen, lamps: nature.lamps, bell: nature.bell, splash: null,
     cutGrass(x, z, dx, dz) {
@@ -459,7 +482,7 @@ export function makeWorld(scene, level) {
     },
     // Takes all of it away again and gives the memory back
     dispose() {
-      scene.remove(group); cut.tex.dispose();
+      scene.remove(group); cut.tex.dispose(); sky.picture?.dispose();
       group.traverse((o) => { if (!o.isMesh && !o.isPoints) return; o.geometry.dispose(); o.material.dispose(); o.dispose?.(); });
     },
   };

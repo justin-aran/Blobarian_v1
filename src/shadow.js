@@ -17,6 +17,7 @@ export class SunShadow {
     shared.uShadowMap.value = this.target.depthTexture;
   }
   render(scene, centre) {
+    if (lite && (this.skip = !this.skip) === false) return; // on a phone, thirty times a second is plenty
     const c = this.camera, r = this.renderer;
     c.position.copy(centre).addScaledVector(sunDir, RANGE / 2);
     c.position.y += 0.9;
