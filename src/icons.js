@@ -2,6 +2,15 @@
 // In the drawings, "a" is pale paper, "b" is the dark shade and "o" is a pale outline.
 const svg = (s) => `<svg viewBox="0 0 48 48" aria-hidden="true">${s}</svg>`;
 
+// The buttons for fingers
+export const TAPS = {
+  light: svg('<path class="a" d="M6 38C10 18 24 6 44 5 34 12 24 24 21 42 17 36 12 35 6 38z"/><path class="b" d="M44 5C34 12 24 24 21 42l-3-4C20 24 30 12 44 5z" opacity=".55"/>'),
+  heavy: svg('<path class="a" d="M9 5h30a4 4 0 0 1 4 4v13a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4z"/><path class="b" d="M5 18h38v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" opacity=".55"/><path class="a" d="M20 26h8v17h-8z"/>'),
+  eat: svg('<path class="a" d="M24 5c11 0 19 8 19 19s-8 19-19 19S5 35 5 24 13 5 24 5z"/><path class="b" d="M11 23h26c0 9-5 14-13 14S11 32 11 23z"/><circle class="b" cx="17" cy="15" r="2.600"/><circle class="b" cx="31" cy="15" r="2.600"/>'),
+  dash: svg('<path class="a" d="M5 8l17 16L5 40l5-16zM23 8l20 16-20 16 5-16z"/>'),
+  jump: svg('<path class="a" d="M24 4l16 17H30v11H18V21H8z"/><path class="a" d="M12 37h24v6H12z"/>'),
+};
+
 // The buttons in the corner: what you have eaten, his shelter, and the swordsman
 export const SKILLS = {
   shadow: svg('<path class="a" d="M24 5c11 0 16 8 16 18v20l-6-5-5 5-5-5-5 5-5-5-6 5V23C8 13 13 5 24 5z"/><ellipse class="b" cx="18" cy="22" rx="3.200" ry="4.500"/><ellipse class="b" cx="30" cy="22" rx="3.200" ry="4.500"/>'),

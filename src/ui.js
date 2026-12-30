@@ -7,14 +7,17 @@ import { FLAVOURS, LIST, MOVES, RANKS } from './moves.js';
 import { Guide, threat } from './guide.js';
 import { BOONS } from './game.js';
 import { chooser, unlockNext } from './locks.js';
+import { NAMES, both, mode, words } from './touch.js';
 
 // L and H as a drawn mouse, ^ for "in the air", > for a dash, E as a key
 const mouse = (k) => `<i class="mouse ${k}" role="img" aria-label="${k === 'L' ? 'click' : 'right click'}"></i>`;
+// A key as drawn on a keyboard, or by the name of its button when playing with fingers
+const cap = (k, name = NAMES[k]) => `<b class="k" data-t="${name}">${k}</b>`;
 const KEYS = `<div class="keys"><span>${mouse('L')}Light hit</span><span>${mouse('H')}Heavy hit</span><span><b>E</b>Eat a blow, or a dazed spirit</span><span><b>C</b>Dash (or Shift)</span><span><b>WASD</b>Move</span><span><b>Space</b>Jump</span><span><b>Q</b>Shield him, or share a meal</span><span><b>F</b>Swordsman, when full</span><span><b>Tab</b>Move list</span><span><b>P</b>Pause</span></div>`;
-export const keys = (s) => [...s].map((c) => (c === 'L' || c === 'H' ? mouse(c) : c === '^' ? '<em>in the air</em>' : c === '>' ? '<b>C</b>' : `<b>${c}</b>`)).join('');
+export const keys = (s) => [...s].map((c) => (c === 'L' || c === 'H' ? mouse(c) : c === '^' ? '<em>in the air</em>' : c === '>' ? cap('C') : NAMES[c] ? cap(c) : `<b>${c}</b>`)).join('');
 
 const MOVELIST = `<div id="list">${LIST.map(([k, id, text]) => `<div class="row"><span class="combo">${keys(k)}</span><strong>${MOVES[id].name}</strong><span>${text}</span></div>`).join('')}</div>
-  <div id="flavourlist"><p><strong style="--c:#c98a00">Gold flash</strong>Press E as it lands to eat the blow, then click to answer.</p><p><strong style="--c:#d8202c">Red flash</strong>Cannot be eaten. Dash away at the last moment.</p>${Object.values(FLAVOURS).map((f) => `<p><strong style="--c:${f.colour}">${f.name}</strong>${f.text}.</p>`).join('')}<p><strong style="--c:#1d8c92">Shelter</strong>Press Q to wrap the traveller in jelly. Nothing can hurt him while it holds.</p><p><strong style="--c:#1d8c92">Share your meal</strong>Press Q after eating and his shelter strikes back. Shadow: a shade hits them. Ember: they burn. Stone: they are thrown up. You lose that flavour from your finishing move.</p><p><strong>Flow</strong>Mix your moves and don't get hit. Flow makes you stronger and fills the swordsman (F).</p><p><strong>Don't repeat</strong>Finish the same way too often and spirits will dodge it.</p></div>`;
+  <div id="flavourlist">${both(`<p><strong style="--c:#c98a00">Gold flash</strong>Press E as it lands to eat the blow, then click to answer.</p><p><strong style="--c:#d8202c">Red flash</strong>Cannot be eaten. Dash away at the last moment.</p>${Object.values(FLAVOURS).map((f) => `<p><strong style="--c:${f.colour}">${f.name}</strong>${f.text}.</p>`).join('')}<p><strong style="--c:#1d8c92">Shelter</strong>Press Q to wrap the traveller in jelly. Nothing can hurt him while it holds.</p><p><strong style="--c:#1d8c92">Share your meal</strong>Press Q after eating and his shelter strikes back. Shadow: a shade hits them. Ember: they burn. Stone: they are thrown up. You lose that flavour from your finishing move.</p><p><strong>Flow</strong>Mix your moves and don't get hit. Flow makes you stronger and fills the swordsman (F).</p><p><strong>Don't repeat</strong>Finish the same way too often and spirits will dodge it.</p>`)}</div>`;
 
 const lantern = `<svg class="lantern" viewBox="0 0 40 54" aria-hidden="true"><path class="skin" d="M12 9h16c8 5 11 11 11 17s-3 13-11 18H12C4 39 1 32 1 26S4 14 12 9z"/><path class="rib" d="M6 15q14 4 28 0M6 39q14 4 28 0"/><path class="face" d="M10 26q3-5 6 0M24 26q3-5 6 0M17 28q3 4 6 0"/><path class="cap" d="M12 4h16v6H12zM12 43h16v6H12z"/></svg>`;
 const CHIPS = ['#ffe64d', '#ff8f57', '#a58bff', '#7fdc8a', '#ff8a9a', '#fffbe6'];
@@ -40,8 +43,8 @@ export class UI {
         <div id="boss" hidden><b></b><div class="stroke"><i></i></div></div>
         <div id="foe" hidden><div class="stroke"><i></i></div><div class="stroke guard"><i></i></div></div>
         <div id="arrows"></div>
-        <div id="prompt" hidden><b>E</b>Swallow</div>
-        <div id="lesson" hidden><span id="step"></span><strong></strong><div class="combo"></div><p></p><small>Press T to skip training</small></div>
+        <div id="prompt" hidden>${cap('E')}Swallow</div>
+        <div id="lesson" hidden><span id="step"></span><strong></strong><div class="combo"></div><p></p><small class="kb">Press T to skip training</small><button id="untrain" class="tap">Skip training</button></div>
         <div id="meet"><strong></strong><p></p></div>
       </div>
       <div id="burst" aria-hidden="true"><i></i><i></i><div><strong></strong><span></span></div></div>
@@ -54,8 +57,8 @@ export class UI {
       <div id="end" class="sheet centre" hidden>${board({ mood: 'sad', head: '', body: '<div class="well"></div><p></p>', tray: '<button class="big"></button>' })}</div>
       <div id="finale" class="sheet" hidden>${rain(26)}<div id="grew"><b class="pill">Your slime</b><div></div></div><div class="row5">${lantern.repeat(5)}</div>${board({ mood: 'happy', head: letters('The road is safe!'), body: '<div id="stars"></div><div class="shelf"></div><div class="well"><strong class="whose"></strong><small>Time on the road</small><span id="clock"></span><div class="sums"></div><b id="best" class="pill" hidden>New best!</b></div>', tray: `<button class="big">Next road</button><button class="alt">Walk it again</button><button class="go-shop">Wardrobe <span class="purse">${GLIM}<b></b></span></button>` })}</div>
       <div id="pause" class="sheet centre" hidden>${board({ mood: 'calm', head: 'Paused', body: `<div id="tabs" role="tablist"><button role="tab" data-leaf="settings">Settings</button><button role="tab" data-leaf="moves">Moves</button></div>
-        <section data-leaf="settings"><label id="sense">Mouse sensitivity<input type="range" min="0.2" max="3" step="0.1"><output></output></label>
-          <div id="switches">${[['mute', 'Sound (M)'], ['flashes', 'Screen flashes'], ['shots', 'Camera shots'], ['guiding', 'Combo guide']].map(([id, name]) => `<button id="${id}" class="switch" aria-pressed="false"><i></i>${name}<b></b></button>`).join('')}</div>
+        <section data-leaf="settings"><label id="sense"><span class="kb">Mouse sensitivity</span><span class="tap">Look speed</span><input type="range" min="0.2" max="3" step="0.1"><output></output></label>
+          <div id="switches">${[['mute', 'Sound<span class="kb"> (M)</span>'], ['flashes', 'Screen flashes'], ['shots', 'Camera shots'], ['guiding', 'Combo guide']].map(([id, name]) => `<button id="${id}" class="switch" aria-pressed="false"><i></i>${name}<b></b></button>`).join('')}</div>
           <div id="grownhead" hidden><h3>What you have grown</h3><div id="taken"></div></div><div class="pair"><button id="retrain">Train again</button><button id="leave">Leave this road</button></div></section>
         <section data-leaf="moves" hidden>${MOVELIST}</section>`, tray: '<button class="big">Keep going</button>' })}</div><div id="wipe" aria-hidden="true"></div>`;
     this.$ = (s) => root.querySelector(s);
@@ -66,7 +69,7 @@ export class UI {
     this.arrows = Array.from({ length: 9 }, () => { const a = document.createElement('div'); a.className = 'arrow'; a.hidden = true; this.$('#arrows').append(a); return a; });
     for (const t of root.querySelectorAll('#tabs button')) t.addEventListener('click', () => this.leaf(t.dataset.leaf)); this.leaf('settings');
     root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) this.press(b); }, true);
-    root.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b && !b.contains(e.relatedTarget)) this.sound?.hover(); });
+    root.addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b && e.pointerType !== 'touch' && !b.contains(e.relatedTarget)) this.sound?.hover(); });
     this.timers = {}; this.cache = {}; this.guide = new Guide(); this.guide_ = localStorage.getItem('guide');
     this.v = new THREE.Vector3(); this.nameWindow();
   }
@@ -75,7 +78,7 @@ export class UI {
     const e = this.$('#call'), box = this.$('#nick'), pill = e.querySelector('.pill'), clean = () => [...box.value.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, 12).join('');
     const show = () => { const n = clean(); pill.textContent = n ? `${n}'s slime` : '…'; pill.classList.toggle('none', !n); };
     const go = () => { const n = clean(); if (!n) { box.classList.remove('no'); void box.offsetWidth; box.classList.add('no'); this.sound?.press('small'); box.focus(); return; } this.nick = n; box.blur(); this.named?.(); };
-    this.askName = () => { box.value = this.nick; show(); this.show('#call', true); this.$('#start').inert = true; box.focus({ preventScroll: true }); box.select(); };
+    this.askName = () => { box.value = this.nick; show(); this.show('#call', true); this.$('#start').inert = true; if (mode.on && this.nick) return; /* no keyboard over the window when the name is known */ box.focus({ preventScroll: true }); box.select(); };
     const close = () => { this.show('#call', false); this.$('#start').inert = false; this.$('#start .big').focus({ preventScroll: true }); };
     box.addEventListener('input', () => { show(); this.sound?.blob(0.12, true); }); this.on('#call .big', go);
     e.addEventListener('keydown', (k) => { k.stopPropagation(); if (k.isComposing) return; if (k.key === 'Enter' && k.target === box) { k.preventDefault(); go(); } if (k.key === 'Escape') close(); }); // letters typed here are not commands
@@ -109,8 +112,8 @@ export class UI {
   show(sel, yes) { this.$(sel).hidden = !yes; if (sel === '#start') this.$(sel).inert = false; }
   flash(id, ms) { const e = this.$(id); e.classList.add('show'); clearTimeout(this.timers[id]); this.timers[id] = setTimeout(() => e.classList.remove('show'), ms); }
 
-  say(text, who) { const e = this.$('#say'); e.textContent = text; if (who) { const s = document.createElement('span'); s.textContent = who; e.prepend(s); } this.flash('#say', 2200 + text.length * 45); }
-  title(head, text) { this.$('#title h2').textContent = head; this.$('#title p').textContent = text; this.$('#title').className = ''; this.flash('#title', 2800); }
+  say(text, who) { const e = this.$('#say'); e.textContent = words(text); if (who) { const s = document.createElement('span'); s.textContent = who; e.prepend(s); } this.flash('#say', 2200 + text.length * 45); }
+  title(head, text) { this.$('#title h2').textContent = head; this.$('#title p').textContent = words(text); this.$('#title').className = ''; this.flash('#title', 2800); }
   // The same ribbon as a cleared wave, in the red of danger, with two quick beats
   ambush() { this.title('', ''); const e = this.$('#title'); e.classList.add('ambush'); e.querySelector('h2').innerHTML = streamer; e.querySelector('strong').textContent = 'Ambush!'; }
   // The name of what has just grown, with its symbol. Stays until hush
@@ -132,12 +135,12 @@ export class UI {
 
   rank(name, n) { const e = this.$('#flow'); e.querySelector('strong').textContent = name; e.className = n < 0 ? '' : `on r${n}`; if (n > 0) this.pop(e); }
   pop(e) { e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
-  move(name, sub, colour) { const e = this.$('#move'); e.querySelector('strong').textContent = name; e.querySelector('span').textContent = sub ?? ''; e.style.setProperty('--c', colour ?? '#fff6dc'); this.pop(e); }
-  meet(name, text) { this.$('#meet strong').textContent = name; this.$('#meet p').textContent = text; this.flash('#meet', 6500); }
+  move(name, sub, colour) { const e = this.$('#move'); e.querySelector('strong').textContent = name; e.querySelector('span').textContent = words(sub) ?? ''; e.style.setProperty('--c', colour ?? '#fff6dc'); this.pop(e); }
+  meet(name, text) { this.$('#meet strong').textContent = name; this.$('#meet p').textContent = words(text); this.flash('#meet', 6500); }
   lesson(l, i, n) {
     this.show('#lesson', !!l); this.$('#lesson').classList.remove('done');
     if (!l) return;
-    this.$('#step').textContent = `Training ${i + 1} of ${n}`; this.$('#lesson strong').textContent = l.head; this.$('#lesson .combo').innerHTML = keys(l.keys); this.$('#lesson p').textContent = l.text;
+    this.$('#step').textContent = `Training ${i + 1} of ${n}`; this.$('#lesson strong').textContent = l.head; this.$('#lesson .combo').innerHTML = keys(l.keys); this.$('#lesson p').textContent = words(l.text);
   }
   lessonDone() { this.$('#lesson').classList.add('done'); }
 
@@ -182,6 +185,7 @@ export class UI {
     // A blow on its way: the ring closes on the key as it lands
     const t = on ? threat(game) : null, e = this.$('#react');
     this.set('react', t?.key ?? '', (k) => { e.hidden = !k; if (k) { e.className = k; e.querySelector('b').textContent = k; e.querySelector('span').textContent = { E: 'Eat it', C: 'Dash away', Q: game.meal ? 'Share it' : 'Shield him', Space: 'Jump' }[k]; } });
+    this.touch?.show(on ? g.next : '', t?.key ?? '', on && !!this.morsel);
     if (t) e.querySelector('i').style.scale = 1 + Math.max(0, t.k) * 1.6;
   }
   burst(name, combo, colour, T) { const e = this.$('#burst'); e.querySelector('strong').textContent = name; e.querySelector('span').innerHTML = keys(combo); e.style.setProperty('--c', colour); e.style.setProperty('--t', `${T}s`); this.$('#say').classList.remove('show'); e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
@@ -268,5 +272,5 @@ export class UI {
     for (let i = 1; i <= 24; i++) this.after(900 + i * 50, () => { clock(time * i / 24); if (i % 2) this.sound?.tick(i); }); if (best) this.after(2250, () => { this.sound?.star(3); this.sound?.press('big'); });
   }
   finaleOver() { this.calmly(); this.$('#finale').hidden = true; this.$('#hud').hidden = false; }
-  end(head, where, tip, button) { this.hush(); this.$('#end h2').innerHTML = letters(head); this.$('#end .well').textContent = where; this.$('#end p').textContent = tip; this.$('#end button').textContent = button; this.show('#end', true); }
+  end(head, where, tip, button) { this.hush(); this.$('#end h2').innerHTML = letters(head); this.$('#end .well').textContent = where; this.$('#end p').textContent = words(tip); this.$('#end button').textContent = button; this.show('#end', true); }
 }

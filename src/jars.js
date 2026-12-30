@@ -10,7 +10,7 @@ export class Jars {
     Object.assign(this, { ui, belly, isOpen: false, on: ORDER[0], food: { ...belly.food } });
     const e = (this.e = document.createElement('div')); e.id = 'belly'; e.className = 'sheet centre'; e.hidden = true; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', 'Belly');
     e.innerHTML = board({ mood: 'happy', head: '', body: `<div class="jars">${ORDER.map((f) => `<button class="jar" data-f="${f}" style="--c:${FLAVOURS[f].colour};--p:${FLAVOURS[f].pale};--d:${FLAVOURS[f].deep}"><span class="glass"><i class="juice"></i><span class="sym">${SKILLS[f]}</span></span><b></b><strong>${FLAVOURS[f].name}</strong></button>`).join('')}</div>
-      <div class="well"><div class="now"><strong></strong><span></span></div><div class="powers"></div></div><p class="tip">Swallow with <b>E</b> for double food</p>`, tray: '<button class="big"></button>' });
+      <div class="well"><div class="now"><strong></strong><span></span></div><div class="powers"></div></div><p class="tip">Swallow with <b class="k" data-t="Eat">E</b> for double food</p>`, tray: '<button class="big"></button>' });
     ui.$('#wipe').before(e); this.jar = Object.fromEntries([...e.querySelectorAll('.jar')].map((b) => [b.dataset.f, b]));
     e.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) { if (this.pouring) this.rush = true; return; } if (b.dataset.f) { if (this.pouring) this.rush = true; else this.pick(b.dataset.f); } else if (this.pouring) this.rush = true; else this.close(); });
     addEventListener('keydown', (ev) => { if (this.isOpen && ev.code === 'Escape') { if (this.pouring) this.rush = true; else this.close(); } });

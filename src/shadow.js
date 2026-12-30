@@ -2,8 +2,9 @@
 // Anything on layer 1 is drawn from the sun's point of view into one small map.
 import * as THREE from 'three';
 import { shared, sunDir } from './paint.js';
+import { lite } from './touch.js';
 
-const HALF = 4.5, SIZE = 1536, RANGE = 30;
+const HALF = 4.5, SIZE = lite ? 1024 : 1536, RANGE = 30;
 
 export class SunShadow {
   constructor(renderer) {

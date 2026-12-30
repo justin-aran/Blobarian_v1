@@ -5,6 +5,7 @@ import { glsl, shared, toon, groundHeight, depthAt, setLand, NEAR_TILE, MAX_SHAD
 import { makeNature } from './nature.js';
 import { seeded } from './rand.js';
 import { makeRain, makeWater, waterPaint } from './terraces.js';
+import { lite } from './touch.js';
 
 /* ------------------------------------------------------------------ sky */
 
@@ -169,6 +170,8 @@ function makeGround(land, near) {
   return m;
 }
 
+// Phones grow fewer, wider blades: less than half the work, and still a meadow
+const THIN = lite ? 0.42 : 1, WIDE = lite ? 1.45 : 1;
 function bladeGeometry(segments) {
   const pos = [], idx = [];
   for (let i = 0; i < segments; i++) {
@@ -430,8 +433,8 @@ export function makeWorld(scene, level) {
   const props = land ? { group: new THREE.Group(), blockers: [] } : makeProps(), nature = makeNature(level), pollen = makePollen(), clippings = makeClippings(), water = land ? makeWater(hazeColour) : null;
   group.add(makeSky(land), ...grounds, props.group, nature.group, pollen, clippings.mesh);
   if (land) group.add(water, makeRain());
-  group.add(makeGrass({ count: land ? 60000 : 95000, tile: NEAR_TILE, segments: land ? 5 : 7, near: true, seed: 1, width: 0.021, cut: cut.tex }));
-  group.add(makeGrass({ count: land ? 52000 : 80000, tile: 130, segments: 3, near: false, seed: 2, width: 0.075, cut: cut.tex }));
+  group.add(makeGrass({ count: Math.round((land ? 60000 : 95000) * THIN), tile: NEAR_TILE, segments: lite ? 4 : land ? 5 : 7, near: true, seed: 1, width: 0.021 * WIDE, cut: cut.tex }));
+  group.add(makeGrass({ count: Math.round((land ? 52000 : 80000) * THIN), tile: 130, segments: lite ? 2 : 3, near: false, seed: 2, width: 0.075 * WIDE, cut: cut.tex }));
   scene.add(group);
 
   return {

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { sunDir } from './paint.js';
 import { MASK } from './burst.js';
+import { lite } from './touch.js';
 
 const vert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -10,7 +11,7 @@ export class Finish {
   constructor(renderer) {
     this.renderer = renderer;
     const opts = { type: THREE.HalfFloatType, depthBuffer: false };
-    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    this.main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: lite ? 2 : 4 });
     this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.a = new THREE.WebGLRenderTarget(4, 4, opts);
     this.b = new THREE.WebGLRenderTarget(4, 4, opts);

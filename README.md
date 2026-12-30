@@ -101,7 +101,7 @@ npm install
 npm run dev
 ```
 
-Then open **http://localhost:5178** and turn your sound on. Your hits play notes, and a good combo is a tune.
+Then open **http://localhost:5178** and turn your sound on. It plays on phones and tablets too, with a joystick and buttons for your thumbs. Your hits play notes, and a good combo is a tune.
 
 To build a version you can host:
 
@@ -124,6 +124,7 @@ npm run build
 | `src/slime.js` | You |
 | `src/belly.js`, `src/jars.js` | Everything you ever ate |
 | `src/levels.js` | The two roads |
+| `src/touch.js` | Playing with your thumbs |
 | `src/music.js`, `src/haunt.js` | The band, and the thing that scares the band |
 
 ## 💛 Thank you

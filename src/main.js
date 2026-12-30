@@ -10,6 +10,7 @@ import { SunShadow } from './shadow.js';
 import { Game } from './game.js';
 import { Sound } from './sound.js';
 import { UI } from './ui.js';
+import { Touch, lite, mode } from './touch.js';
 import { Fight } from './fight.js';
 import { Title } from './title.js';
 import { Belly } from './belly.js';
@@ -24,6 +25,7 @@ const { clamp, damp } = THREE.MathUtils;
 const turnBy = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 const canvas = document.getElementById('scene');
+if (lite && !document.hidden) await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); // a phone needs a while from here on, so let the sleeping slime show first
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -80,19 +82,29 @@ const locked = () => document.pointerLockElement === canvas;
 let asking = 0;
 function capture(tries = 8) {
   clearTimeout(asking);
-  if (!playing() || locked() || !document.hasFocus()) return;
+  if (mode.on || !playing() || locked() || !document.hasFocus()) return;
   const again = () => { if (tries > 0) asking = setTimeout(() => capture(tries - 1), 350); };
   try { const r = canvas.requestPointerLock?.(); if (r?.catch) r.catch(again); else again(); } catch { again(); }
 }
 
 function pause(on, leaf = 'settings') {
   if (on && !playing()) return;
-  paused = on; held.clear(); edge = 0; if (on) tremor.clear();
+  paused = on; held.clear(); touch.let(); edge = 0; if (on) tremor.clear();
   if (on) pausedAt = performance.now();
   if (on) { ui.leaf(leaf); guideText(); }
   ui.show('#pause', on);
   if (on) document.exitPointerLock?.(); else capture();
 }
+// Fingers. The joystick is read in step(); the buttons ask for the same things the keys do
+const still = () => game.theatre.locked || ((game.phase === 'grow' || game.intro.on) && game.shots.on); // the scene has its own camera
+const touch = (ui.touch = new Touch(ui, canvas, {
+  want, playing, pause: () => pause(true),
+  skip: () => { if (game.phase !== 'grow' && !game.intro.on) return false; game.skip(); return true; },
+  look: (dx, dy) => { if (!playing() || still()) return; view.yaw -= dx * 0.0072 * sense; view.tilt = clamp(view.tilt + dy * 0.0058 * sense, -0.1, 1.1); },
+}));
+ui.on('#untrain', () => game.endTraining());
+document.addEventListener('visibilitychange', () => { if (!mode.on || !sound.ctx) return; if (document.hidden) { if (playing()) pause(true); sound.ctx.suspend(); } else sound.ctx.resume(); }); // a phone put away goes quiet
+addEventListener('pointerup', () => { if (mode.on && sound.ctx && sound.ctx.state !== 'running') sound.ctx.resume(); }); // and some phones only allow sound once the finger lifts
 const muteText = () => { ui.lit('#mute', !sound.muted); };
 const mute = () => { sound.toggle(); muteText(); };
 muteText();
@@ -106,7 +118,7 @@ function travel(i) {
 ui.sound = sound; let leaving = false;
 const over = (fn, wait) => { if (leaving) return; leaving = true; ui.wipe(() => { leaving = false; fn(); }, wait); }; // a change of scene, hidden behind the brush
 ui.on('#start .big', () => { sound.start(); ui.askName(); }); // first, whose slime is this?
-ui.named = () => { game.cry('yay', { wait: 0.1, urgent: true }); over(() => { title.end(); place(); ui.show('#call', false); ui.show('#start', false); ui.show('#hud', true); game.begin(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); capture(); }, 280); };
+ui.named = () => { touch.wide(); game.cry('yay', { wait: 0.1, urgent: true }); over(() => { title.end(); place(); ui.show('#call', false); ui.show('#start', false); ui.show('#hud', true); game.begin(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); capture(); }, 280); };
 const roads = () => ui.roads(progress, road, (i) => { if (i !== road) over(() => { travel(i); title.place(); step(1 / 60); draw(); roads(); }, 160); }); roads();
 addEventListener('storage', (e) => { if (e.key !== 'levels' && e.key !== 'best') return; progress.read(); if (title.on) roads(); }); // a road finished in another tab opens here too
 const home = () => over(() => { paused = false; for (const id of ['#pause', '#end', '#finale']) ui.show(id, false); game.leave(); title.start(); ui.show('#hud', false); ui.show('#start', true); roads(); step(1 / 60); }, 160);
@@ -154,14 +166,14 @@ addEventListener('blur', () => { if (playing()) pause(true); });
 document.addEventListener('pointerlockchange', () => { if (!locked() && playing()) pause(true); });
 addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('pointerdown', (e) => {
-  if (!playing()) return;
+  if (e.pointerType === 'touch' || !playing()) return;
   if (game.phase === 'grow' || game.intro.on) { game.skip(); if (!locked()) capture(); return; }
   if (e.button === 2) { want.heavy = 0.16; return; }
   if (e.button === 0) want.light = 0.16;
   if (!locked()) capture();
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (!playing() || game.theatre.locked || ((game.phase === 'grow' || game.intro.on) && game.shots.on)) return; // the scene has its own camera
+  if (e.pointerType === 'touch' || !playing() || still()) return;
   const k = (locked() ? 0.0026 : 0.005) * sense, at = e.clientX / innerWidth;
   edge = locked() ? 0 : at < 0.1 ? at / 0.1 - 1 : at > 0.9 ? (at - 0.9) / 0.1 : 0; // a loose cursor resting at the side keeps turning
   view.yaw -= clamp(e.movementX, -200, 200) * k;
@@ -186,8 +198,10 @@ function step(dt, real = dt) {
   const wants = (k) => able && want[k] > 0, done = (k) => { want[k] = 0; };
 
   const on = (...k) => (able && k.some((c) => held.has(c)) ? 1 : 0);
-  const fx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), fz = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown');
-  const len = Math.hypot(fx, fz), top = (on('ShiftLeft', 'ShiftRight') ? RUN : WALK) * st.speed * (hero.human ? 1.1 : 1);
+  let fx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), fz = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown');
+  const thumb = able ? touch.len : 0, pushed = thumb > 0.92 ? RUN : WALK * Math.max(0.35, thumb); // a gentle push walks, a full one runs
+  if (thumb) { fx = touch.x; fz = touch.y; }
+  const len = Math.hypot(fx, fz), top = (thumb ? pushed : on('ShiftLeft', 'ShiftRight') ? RUN : WALK) * st.speed * (hero.human ? 1.1 : 1);
   const s = Math.sin(view.yaw), c = Math.cos(view.yaw); // yaw 0 looks along -Z
   const wx = len ? (fx * c - fz * s) / len : 0, wz = len ? (-fx * s - fz * c) / len : 0;
 
@@ -249,7 +263,7 @@ function step(dt, real = dt) {
   const old = ['ward', 'lost'].includes(game.phase) ? game.boss : null; sound.update(dt, fighting ? 0.55 + game.flow * 0.0045 : 0, fighting, old && { left: old.alive ? old.hp / old.max : 0, name: old.name });
 
   // Camera. It runs on real time, so it keeps gliding while a hit holds still.
-  camTime += real; if (edge && !locked() && !game.morph) view.yaw -= edge * 2.4 * sense * real; const shots = game.shots; const eye = game.eye, his = eye !== p; if (shots.jump) { focus.x = eye.x; focus.z = eye.z; focus.y = eye.y + (hero.human || his ? 1.15 : 0.7); } shots.update(real, view.pitch); dt = real;
+  camTime += real; if (edge && !locked() && !game.morph) view.yaw -= edge * 2.4 * sense * real; if (mode.on && able && !still()) touch.follow(view, hero.heading, real); const shots = game.shots; const eye = game.eye, his = eye !== p; if (shots.jump) { focus.x = eye.x; focus.z = eye.z; focus.y = eye.y + (hero.human || his ? 1.15 : 0.7); } shots.update(real, view.pitch); dt = real;
   view.dist = damp(view.dist, view.wantDist + (game.boss?.alive ? 3.5 : 0) + game.view.dist, 4, dt);
   if (view.tilt !== undefined) view.pitch = damp(view.pitch, view.tilt, 14, dt);
   if (game.phase !== 'title') {
@@ -274,7 +288,7 @@ function step(dt, real = dt) {
 
 let quality = Math.min(1, (+localStorage.getItem('sharp') || 1) / 0.75), unfit = false; // start one step above what this computer settled on last time
 function resize() {
-  const budget = Math.sqrt(1.5e6 / (innerWidth * innerHeight)); // at most 1.5 million pixels
+  const budget = Math.sqrt((lite ? 0.9e6 : 1.5e6) / (innerWidth * innerHeight)); // at most 1.5 million pixels, fewer in the hand
   const ratio = Math.min(devicePixelRatio || 1, 1.5, budget) * quality;
   const w = Math.max(1, Math.round(innerWidth * ratio)), h = Math.max(1, Math.round(innerHeight * ratio));
   renderer.setSize(w, h, false);
@@ -297,8 +311,9 @@ function frame(now) {
   const raw = (now - last) / 1000;
   last = now;
   if (raw <= 0) return;
+  const upright = touch.check(playing());
   const real = Math.min(raw, 0.05), dt = real * (paused ? 1 : game.pace(real)); // hits hold still for a beat, big moments slow down
-  if (!paused) { step(dt, real); tremor.update(real); }
+  if (!paused && !upright) { step(dt, real); tremor.update(real); }
   draw();
   if (raw > 0.25) return;
   pace += (raw - pace) * 0.04;
@@ -306,15 +321,16 @@ function frame(now) {
   since += raw;
   if (since < 2.5) return;
   if (trial && pace > trial.pace * 0.93) { quality = trial.quality; trial = null; rest = 30; since = 0; unfit = true; }
-  else if (pace > 1 / 50 && rest <= 0 && quality > 0.5) { trial = { pace, quality }; quality *= 0.75; since = 0; unfit = true; }
+  else if (pace > 1 / 50 && rest <= 0 && quality > (lite ? 0.36 : 0.5)) { trial = { pace, quality }; quality *= 0.75; since = 0; unfit = true; }
   else { if (trial || quality === 1) localStorage.setItem('sharp', quality); trial = null; }
 }
 resize();
 step(1 / 60);
 game.warm(draw);
+document.getElementById('wake')?.remove();
 requestAnimationFrame(frame);
 // Screens that need the cursor
 const freeCursor = () => { if (['boon', 'won', 'lost'].includes(game.phase) && locked()) document.exitPointerLock(); canvas.style.cursor = playing() ? 'none' : ''; requestAnimationFrame(freeCursor); };
 freeCursor(); game.resumed = () => capture();
 
-if (import.meta.env.DEV) window.lab = { belly, jars, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, get quality() { return quality; }, get pace() { return pace; } };
+if (import.meta.env.DEV) window.lab = { touch, belly, jars, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, get quality() { return quality; }, get pace() { return pace; } };
