@@ -19,6 +19,11 @@ import { Outfit, Purse } from './wardrobe.js';
 import { Shop } from './shop.js';
 import { Toy } from './toy.js';
 import { Tremor } from './tremor.js';
+import { MODES } from './modes.js';
+import { settle } from './endless.js';
+import { Book } from './book.js';
+import { SaveCode } from './savecode.js';
+import { Molt } from './molt.js';
 
 const WALK = 4.4, RUN = 6.3, JUMP = 6.2, GRAVITY = 15;
 const { clamp, damp } = THREE.MathUtils;
@@ -56,7 +61,8 @@ const tremor = new Tremor(matchMedia('(prefers-reduced-motion: reduce)').matches
 const title = new Title({ scene, camera, hero, traveller, game, view, shade: (k) => ui.$('#shade').style.setProperty('opacity', k.toFixed(2)) });
 const purse = (game.purse = new Purse()), outfit = new Outfit(scene, hero); outfit.wear(purse.worn); game.theatre.extras = outfit.tails.map((r) => r.mesh ?? r);
 const shop = new Shop(ui, purse, outfit, { open() { title.fit(true); focusShop(); }, close() { title.fit(false); shop.count(); }, bought() { sound.chosen(); game.cry('yay', { wait: 0.35, urgent: true }); hero.slime.stretchV += 9; } });
-const belly = (game.belly = new Belly()), jars = new Jars(ui, belly); belly.changed = () => jars.count(); game.showBelly = (done) => { if (!belly.fresh) return false; jars.open(done); return true; }; game.digest(); game.dress();
+const belly = (game.belly = new Belly()), jars = new Jars(ui, belly); belly.changed = () => jars.count(); game.showBelly = (done) => { if (!belly.fresh) return false; jars.open(done); return true; }; const molt = (belly.molt = game.molt = new Molt(belly, { game, ui, jars, sound, scene, camera, title })); settle(game); game.digest(); game.dress();
+const book = (game.book = new Book(game, ui)), code = new SaveCode(ui); ui.on('.go-book', () => { sound.start(); book.open(); }); ui.on('.go-code', () => { sound.start(); code.open(); });
 ui.on('.go-belly', () => { sound.start(); jars.open(); });
 outfit.changed = () => { game.ownHue = null; }; purse.changed = () => shop.count();
 title.toy = new Toy(shop.e, camera, hero, { sound, cry: (name, how) => game.cry(name, how), puff(kind, n) {
@@ -117,17 +123,23 @@ muteText();
 // Change the land: the old one is taken away first, so there is never memory for two
 function travel(i) {
   if (i === road || !progress.open(i)) return; world.dispose(); // every way to another road comes through here, so a locked one stays shut
-  road = progress.last = i; progress.save();
+  road = i; if (!game.mode) { progress.last = i; progress.save(); } // a special journey is not where you left off
   world = makeWorld(scene, LEVELS[i]); game.enter(world, i); resize();
 }
 ui.sound = sound; let leaving = false;
 const over = (fn, wait) => { if (leaving) return; leaving = true; ui.wipe(() => { leaving = false; fn(); }, wait); }; // a change of scene, hidden behind the brush
 ui.on('#start .big', () => { sound.start(); ui.askName(); }); // first, whose slime is this?
-ui.named = () => { touch.wide(); game.cry('yay', { wait: 0.1, urgent: true }); over(() => { title.end(); place(); ui.show('#call', false); ui.show('#start', false); ui.show('#hud', true); game.begin(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); capture(); }, 280); };
-const roads = () => ui.roads(progress, road, (i) => { if (i !== road) over(() => { travel(i); title.place(); step(1 / 60); draw(); roads(); }, 160); }); roads();
-addEventListener('storage', (e) => { if (e.key !== 'levels' && e.key !== 'best') return; progress.read(); if (title.on) roads(); }); // a road finished in another tab opens here too
+ui.named = () => { touch.wide(); game.cry('yay', { wait: 0.1, urgent: true }); over(() => { title.end(); place(); ui.show('#call', false); ui.show('#start', false); ui.show('#hud', true); setOff(); }, 280); };
+let chosen = null; // a special journey picked instead of a road
+const special = () => { const m = MODES.find((o) => o.id === chosen); game.mode?.end?.(); game.mode = m ? m.make({ game, ui, progress, sound, home, travel, onward, again }) : null; if (m) travel(game.mode.road ?? 0); return m; };
+// For journeys that go from land to land, or start over: all of it behind the brush
+const onward = (i, go) => over(() => { travel(i); place(); go(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); step(1 / 60); draw(); capture(); }), again = () => over(() => { setOff(); step(1 / 60); draw(); }, 120);
+const setOff = () => { if (special()) place(); else { progress.last = road; progress.save(); } game.begin(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); capture(); };
+const roads = () => { ui.$('#start p').textContent = MODES.find((m) => m.id === chosen)?.blurb ?? LEVELS[road].blurb; ui.roads(progress, chosen ?? road, (i) => { if (typeof i === 'string') { chosen = i; roads(); return; } const was = chosen; chosen = null; if (i === road) { if (was) roads(); return; } over(() => { travel(i); title.place(); step(1 / 60); draw(); roads(); }, 160); }); };
+addEventListener('storage', (e) => { if (e.key !== 'blobarian:levels' && e.key !== 'blobarian:best') return; progress.read(); if (title.on) roads(); }); // a road finished in another tab opens here too
 const home = () => over(() => { paused = false; for (const id of ['#pause', '#end', '#finale']) ui.show(id, false); game.leave(); title.start(); ui.show('#hud', false); ui.show('#start', true); roads(); step(1 / 60); }, 160);
-const depart = (i) => { travel(i); place(); game.begin(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); step(1 / 60); draw(); capture(); };
+roads();
+const depart = (i) => { game.mode?.end?.(); game.mode = null; chosen = null; travel(i); place(); game.begin(); Object.assign(view, { wantDist: 7.6, tilt: 0.27 }); step(1 / 60); draw(); capture(); };
 ui.on('#leave', home);
 for (const b of ui.root.querySelectorAll('.go-shop')) b.addEventListener('click', () => { sound.start(); over(() => shop.open(), 120); });
 ui.on('#pause .big', () => pause(false));
@@ -145,8 +157,8 @@ const shotText = () => { ui.lit('#shots', game.shots.on); };
 ui.on('#shots', () => { game.shots.on = !game.shots.on; game.shots.clear(); shotText(); }); shotText();
 ui.on('#retrain', () => over(() => { game.trained = false; paused = false; ui.show('#pause', false); depart(0); }, 60));
 ui.on('#end .big', () => over(() => { ui.show('#end', false); game.retry(); focus.copy(hero.position); capture(); }, 180));
-ui.on('#finale .big', () => over(() => depart(road + 1 < LEVELS.length ? road + 1 : road), 180));
-ui.on('#finale .alt', () => (road + 1 < LEVELS.length ? over(() => depart(road), 180) : home()));
+ui.on('#finale .big', () => (game.mode ? home() : over(() => depart(road + 1 < LEVELS.length ? road + 1 : road), 180))); // a special journey offers the way home, or itself again
+ui.on('#finale .alt', () => (game.mode ? over(() => { setOff(); step(1 / 60); draw(); }, 180) : road + 1 < LEVELS.length ? over(() => depart(road), 180) : home()));
 ui.$('#finale').addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) game.finale.skip(); });
 
 addEventListener('keydown', (e) => {
@@ -194,8 +206,8 @@ let time = 0, camTime = 0, bossLift = 0.12;
 function step(dt, real = dt) {
   time += dt;
   shared.uTime.value = time;
-  if (shop.isOpen) { // trying things on: the journey waits where it is
-    shared.uHero.value.copy(hero.position); title.back = ['sash'].includes(shop.kind); title.fitting(real, time); outfit.update(real, time, game.flourish, { show: true }); game.flourish.update(real); game.bursts.update(real); world.update(dt); sound.update(dt, 0.5); return;
+  if (shop.isOpen || molt.live) { // trying things on: the journey waits where it is
+    shared.uHero.value.copy(hero.position); title.back = ['sash'].includes(shop.kind); (molt.live ? molt : title).fitting(real, time); outfit.update(real, time, game.flourish, { show: !molt.live }); game.flourish.update(real); game.bursts.update(real); world.update(dt); sound.update(dt, 0.5); return;
   }
   if (game.phase === 'title') { shared.uHero.value.copy(hero.position); title.update(dt, time); outfit.update(dt, time, game.flourish, { quiet: true }); game.update(dt); world.update(dt); sound.update(dt, 0.5); return; }
   const st = game.stats, able = playing() && game.phase !== 'grow' && !game.intro.on && !game.echo.on && !game.theatre.locked && game.stun <= 0 && game.downFor <= 0 && !game.cine && !game.charge, p = hero.position;
@@ -206,7 +218,7 @@ function step(dt, real = dt) {
   let fx = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), fz = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown');
   const thumb = able ? touch.len : 0, pushed = thumb > 0.92 ? RUN : WALK * Math.max(0.35, thumb); // a gentle push walks, a full one runs
   if (thumb) { fx = touch.x; fz = touch.y; }
-  const len = Math.hypot(fx, fz), top = (thumb ? pushed : on('ShiftLeft', 'ShiftRight') ? RUN : WALK) * st.speed * (hero.human ? 1.1 : 1);
+  const len = Math.hypot(fx, fz), top = (thumb ? pushed : on('ShiftLeft', 'ShiftRight') ? RUN : WALK) * st.speed * molt.speed * (hero.human ? 1.1 : 1);
   const s = Math.sin(view.yaw), c = Math.cos(view.yaw); // yaw 0 looks along -Z
   const wx = len ? (fx * c - fz * s) / len : 0, wz = len ? (-fx * s - fz * c) / len : 0;
 
@@ -225,6 +237,7 @@ function step(dt, real = dt) {
     game.bursts.spray({ x: p.x, y: p.y + 0.3, z: p.z }, ['#fff6dc', '#d6f556'], 9, { speed: 2.5, up: 1.5, size: 0.07, life: 0.4 });
   }
   if (wants('jump') && body.grounded && !fight.cur?.plunge) { body.vy = JUMP; body.grounded = false; fight.cur = null; done('jump'); sound.jump(); game.cry('hop', { chance: 0.75 }); }
+  if (wants('jump') && !body.grounded && !fight.cur?.plunge && molt.hop(p.y - game.tide.floor(p.x, p.z), body.vy)) { body.vy = JUMP * 0.8; fight.cur = null; done('jump'); }
   if (game.leap && body.grounded) { body.vy = game.leap; body.grounded = false; game.leap = 0; }
   const forced = fight.update(dt, { x: wx, z: wz, len }, able || (game.theatre.locked && !game.charge));
 
@@ -375,4 +388,4 @@ requestAnimationFrame(frame);
 const freeCursor = () => { if (['boon', 'won', 'lost'].includes(game.phase) && locked()) document.exitPointerLock(); canvas.style.cursor = playing() ? 'none' : ''; requestAnimationFrame(freeCursor); };
 freeCursor(); game.resumed = () => capture();
 
-if (import.meta.env.DEV) window.lab = { touch, belly, jars, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, gears, shift, get quality() { return quality; }, get pace() { return pace; } };
+if (import.meta.env.DEV) window.lab = { touch, belly, jars, molt, book, code, MODES, choose: (id) => { chosen = id; roads(); }, setOff, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, gears, shift, get quality() { return quality; }, get pace() { return pace; } };

@@ -25,23 +25,34 @@ export const GIFTS = {
     { id: 'puddle', at: 10, name: 'Puddle', text: 'Your dash leaves a puddle that slows spirits' },
     { id: 'drain', at: 20, name: 'Big drain', text: 'Finishing moves pull spirits in and heal you' }] },
 };
-export const small = (level) => Math.min(CAP, level);
+export const small = (level) => Math.min(CAP, level), capped = small;
+export const MORE = 0.5, asks = (n) => 40 + 8 * n; // every molt makes food worth half as much again. How many levels the next one asks for
+const whole = (n) => (Number.isFinite(n) ? Math.min(999, Math.max(0, Math.floor(n))) : 0), parse = (store, k) => { try { return JSON.parse(store.getItem(k)) ?? {}; } catch { return {}; } };
 const none = () => ({ shadow: 0, ember: 0, stone: 0, tide: 0 });
 const clean = (o) => { const r = none(); for (const f of ORDER) if (Number.isFinite(o?.[f])) r[f] = Math.min(1e9, Math.max(0, Math.floor(o[f]))); return r; };
 
 export class Belly {
   constructor(store = localStorage) { this.store = store; this.read(); }
   // `seen` is what the jars last showed, so the next look can pour in what came since
-  read() { let s = {}; try { s = JSON.parse(this.store.getItem('belly')) ?? {}; } catch { /* start hungry */ } this.food = clean(s.food); this.seen = clean(s.seen); for (const f of ORDER) this.seen[f] = Math.min(this.seen[f], this.food[f]); }
-  save() { try { this.store.setItem('belly', JSON.stringify({ food: this.food, seen: this.seen })); } catch { /* private window: lasts until it closes */ } }
+  // `skin` is the molt this food belongs to. Food from an older skin counts for nothing: so a molt is one small write (`molt`), and neither a closed tab nor a second one can bring the old belly back
+  read() { const s = parse(this.store, 'belly'), own = whole(s.skin); this.skin = Math.max(own, whole(parse(this.store, 'molt').n)); const old = this.skin > own; this.food = clean(old ? null : s.food); this.seen = clean(old ? null : s.seen); for (const f of ORDER) this.seen[f] = Math.min(this.seen[f], this.food[f]); }
+  save() { if (whole(parse(this.store, 'molt').n) > this.skin) { this.read(); return; } try { this.store.setItem('belly', JSON.stringify({ food: this.food, seen: this.seen, skin: this.skin })); } catch { /* private window: lasts until it closes */ } }
   add(more) { if (!ORDER.some((f) => more[f] > 0)) return; if (this.store.getItem?.('belly')) this.read(); for (const f of ORDER) this.food[f] += more[f] ?? 0; this.save(); this.changed?.(); }
   level(f) { return levelOf(this.food[f]); }
   get total() { return ORDER.reduce((n, f) => n + this.level(f), 0); }
   get fresh() { return ORDER.some((f) => this.food[f] > this.seen[f]); }
   get gained() { return ORDER.reduce((n, f) => n + this.level(f) - levelOf(this.seen[f]), 0); }
+  // What a mouthful is worth in this skin, in whole numbers: halves are kept for the next one
+  get more() { return Math.round(this.skin * MORE * 100); }
+  worth(f, n) { const all = n * (1 + MORE * this.skin) + ((this.crumbs ??= {})[f] ?? 0), w = Math.floor(all + 1e-9); this.crumbs[f] = all - w; return w; }
+  get asks() { return asks(this.skin); }
+  get ripe() { return this.total >= this.asks; }
+  // Sheds the skin. False if it is not time, or if it could not be written down
+  shed() { if (this.store.getItem?.('belly')) this.read(); if (!this.ripe) return false; try { this.store.setItem('molt', JSON.stringify({ n: this.skin + 1 })); } catch { return false; } this.read(); this.crumbs = {}; this.save(); this.changed?.(); return true; }
   look() { this.seen = { ...this.food }; this.save(); this.changed?.(); }
   // Everything it does for you in a fight
-  gut() {
+  gut(free) { // free: no cap on the small gifts
+    const small = free ? (l) => l : capped;
     const g = { damage: small(this.level('shadow')) * 0.01, spice: small(this.level('ember')) * 0.02, hp: small(this.level('stone')), flow: small(this.level('tide')) * 0.01 };
     for (const f of ORDER) for (const p of GIFTS[f].powers) g[p.id] = this.level(f) >= p.at; return g;
   }
@@ -100,7 +111,7 @@ export class Patches {
 export class Twin {
   constructor(scene, slime) {
     const body = slime.soft.children.find((o) => o.material === slime.paint); this.slime = slime; this.position = new THREE.Vector3(); this.t = 0; this.hop = 0;
-    const m = slime.paint.clone(); Object.assign(m.uniforms, shared); m.uniforms.uDeep.value = new THREE.Color('#2b1f52'); m.uniforms.uMid.value = new THREE.Color('#7a5cc4'); m.uniforms.uPale.value = new THREE.Color('#d9c6ff'); m.uniforms.uKin.value = slime.paint.uniforms.uKin.value.map(() => new THREE.Vector4());
+    const m = slime.paint.clone(); Object.assign(m.uniforms, shared); m.uniforms.uForm = slime.paint.uniforms.uForm; m.uniforms.uDeep.value = new THREE.Color('#2b1f52'); m.uniforms.uMid.value = new THREE.Color('#7a5cc4'); m.uniforms.uPale.value = new THREE.Color('#d9c6ff'); m.uniforms.uKin.value = slime.paint.uniforms.uKin.value.map(() => new THREE.Vector4());
     this.mesh = new THREE.Mesh(body.geometry, m); this.mesh.visible = false; scene.add(this.mesh);
   }
   get on() { return this.t > 0; }

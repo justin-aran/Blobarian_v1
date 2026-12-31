@@ -7,6 +7,7 @@ import { Person, WANDERER } from './people.js';
 import { FLAVOURS } from './moves.js';
 import { Blend, swingAt } from './motion.js';
 import { Traits } from './traits.js';
+import { SKIN } from './molt.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { clamp, damp, lerp } = THREE.MathUtils;
@@ -30,7 +31,7 @@ const bodyVert = /* glsl */ `
 // Painted jelly: deep colour through the middle, light pooling opposite the sun, a drawn face on the front.
 const bodyFrag = /* glsl */ `
   varying vec3 vN, vW, vL;
-  uniform vec3 uDeep, uMid, uPale; uniform vec2 uGaze; uniform float uBlink, uMouth, uMood, uFlash, uFace, uJoy, uEyes, uCalm, uFull; uniform vec3 uTaste; uniform vec4 uKin[8];
+  uniform vec3 uDeep, uMid, uPale; uniform vec2 uGaze; uniform float uBlink, uMouth, uMood, uFlash, uFace, uJoy, uEyes, uCalm, uFull; uniform vec3 uTaste; uniform vec4 uKin[8]; ${SKIN.head}
   ${glsl}
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
@@ -61,6 +62,7 @@ const bodyFrag = /* glsl */ `
       col = mix(col, uDeep * 0.8, smoothstep(0.018, 0.012, body) * 0.75); col = mix(col, uKin[i].rgb, smoothstep(0.004, -0.004, body));
       float lids = min(length((q - vec2(-0.03, 0.035)) * vec2(1.0, 2.6)), length((q - vec2(0.03, 0.035)) * vec2(1.0, 2.6))); col = mix(col, uDeep * 0.35, smoothstep(0.021, 0.015, lids));
     }
+    ${SKIN.body}
     float rim = smoothstep(0.60, 0.72, fres + brush * 0.25);
     col = mix(col, mix(uPale, vec3(1.0, 0.97, 0.86), 0.6), rim * 0.85);
     vec3 h = normalize(uSun + v);
@@ -118,7 +120,7 @@ export class Slime {
     this.full = 0;
     this.paint = new THREE.ShaderMaterial({
       vertexShader: bodyVert, fragmentShader: bodyFrag,
-      uniforms: { ...shared, uDeep: { value: new THREE.Color('#c9463f') }, uMid: { value: new THREE.Color('#ff8f5e') }, uPale: { value: new THREE.Color('#ffe2a0') }, uGaze: { value: new THREE.Vector2() }, uBlink: { value: 0 }, uMouth: { value: 0 }, uMood: { value: 0 }, uWobble: { value: 0 }, uFlash: { value: 0 }, uJoy: { value: 0 }, uFace: { value: 1 }, uTaste: { value: new THREE.Color(0, 0, 0) }, uEyes: { value: 0 }, uCalm: { value: 0 }, uFull: { value: 0 }, uKin: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uFlare: { value: 0 }, uGrab: { value: new THREE.Vector3() }, uPull: { value: new THREE.Vector3() } },
+      uniforms: { ...shared, uDeep: { value: new THREE.Color('#c9463f') }, uMid: { value: new THREE.Color('#ff8f5e') }, uPale: { value: new THREE.Color('#ffe2a0') }, uGaze: { value: new THREE.Vector2() }, uBlink: { value: 0 }, uMouth: { value: 0 }, uMood: { value: 0 }, uWobble: { value: 0 }, uFlash: { value: 0 }, uJoy: { value: 0 }, uFace: { value: 1 }, uTaste: { value: new THREE.Color(0, 0, 0) }, uEyes: { value: 0 }, uCalm: { value: 0 }, uFull: { value: 0 }, uForm: { value: 0 }, uKin: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uFlare: { value: 0 }, uGrab: { value: new THREE.Vector3() }, uPull: { value: new THREE.Vector3() } },
     });
     const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
     add(this.soft, g, this.paint);

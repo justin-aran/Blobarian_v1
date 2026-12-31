@@ -106,7 +106,14 @@ export class Game {
     this.stun = 0.5; this.safe = 0.35; this.fight.cancel(); this.knock = { x: (dx / d) * 6, z: (dz / d) * 6 }; this.flow *= 0.8; this.shake = Math.max(this.shake, 0.2); this.splash(p.x, p.z, 24); this.cry('ouch', { chance: 0.7, rate: 1.25 }); this.ui.move('Swept away', 'Jump the next wave', '#c9f4ff');
   }
   // Back to the opening picture
-  leave() { this.finale.end(); this.clear(); this.boss = null; this.hero.become(false); this.reset(); this.settle(); this.stage = 0; this.stats = fresh(); this.digest(); this.dress(); this.tide.k = 0; const s = this.road.sky[0]; this.sky = [...s[0], ...s[1], s[2]]; if (this.world.bell) this.world.bell.visible = false; STANDS.forEach((_, i) => this.lamp(i, false)); this.shots.clear(); this.phase = 'title'; this.ui.hush(); }
+  // A special journey (daily.js, endless.js) sits in `this.mode` and may change any of this. All of its methods are optional:
+  // begin(game), end(), update(dt), spawned(spirit), glims(n) => n, bank(fed) => true if it keeps the food itself, win() / lost(gate) => true if it shows its own ending,
+  // lit() => true if it asks something before the upgrade (a gate is lit), offer(cards, want) adds cards, onward() => true if it takes over after the fifth gate's upgrade, hurt(who, spirit), downed(spirit),
+  // and the plain values depth (how far up the road the fights should feel) and harm (a multiplier on every blow you or he take) and free (the belly's small gifts have no cap)
+  get depth() { return this.mode?.depth ?? this.stage; }
+  get gate() { return this.mode?.gate ?? this.stage + 1; } // the number people see
+  pay(n) { const m = this.mode?.glims ? this.mode.glims(n) : n; return m > 0 ? this.purse?.earn(m) ?? 0 : 0; }
+  leave() { this.mode?.end?.(); this.mode = null; this.road = LEVELS[this.index]; this.finale.end(); this.clear(); this.boss = null; this.hero.become(false); this.reset(); this.settle(); this.stage = 0; this.stats = fresh(); this.digest(); this.dress(); this.tide.k = 0; const s = this.road.sky[0]; this.sky = [...s[0], ...s[1], s[2]]; if (this.world.bell) this.world.bell.visible = false; STANDS.forEach((_, i) => this.lamp(i, false)); this.shots.clear(); this.phase = 'title'; this.ui.hush(); }
 
   reset() {
     this.echo.stop(); this.intro.end(); this.news = null; this.sound.calmDown(); this.warned = false; this.shield.forget(); this.patches.clear(); this.twin.end(); this.fed = {}; this.skin = false;
@@ -118,7 +125,7 @@ export class Game {
     this.stage = 0; this.stats = fresh(); this.life = { hp: 100, max: 100 }; this.time = 0; this.banished = 0; this.tries = 0; this.earned = 0; this.grade = null; this.settle();
     STANDS.forEach((_, i) => this.lamp(i, false));
     if (this.world.bell) this.world.bell.visible = false;
-    this.stats.gut = {}; this.digest(); this.dress();
+    this.stats.gut = {}; this.digest(); this.dress(); this.road = LEVELS[this.index]; this.mode?.begin?.(this);
     if (this.index > 0) this.gift(); else if (this.trained) this.walk(); else this.train();
   }
   // A later road starts with one thing you had grown on the last. Without a record of that, any three will do
@@ -172,7 +179,7 @@ export class Game {
     this.saved = { stats: structuredClone(this.stats), banished: this.banished };
     this.dress();
     this.ui.say(this.road.said[this.stage], 'Traveller');
-    this.ui.goal(`Walk with the traveller to gate ${this.stage + 1}`);
+    this.ui.goal(`Walk with the traveller to gate ${this.gate}`);
   }
   retry() { // back to the start of this gate's stand
     this.tries++;
@@ -183,7 +190,7 @@ export class Game {
     this.traveller.standOn(pathX(z), z); this.hero.standOn(pathX(z + 1.6) + 0.9, z + 1.6);
     this.downFor = 0; this.hero.become(false); this.reset(); this.boss = null;
     this.digest(); this.walk(); this.ambush = null;
-    this.ui.title(`Gate ${this.stage + 1} again`, this.tries < 5 ? 'The spirits hit a little softer this time' : '');
+    this.ui.title(`Gate ${this.gate} again`, this.tries < 5 ? 'The spirits hit a little softer this time' : '');
   }
   clear() {
     this.spirits.forEach((s) => s.remove()); this.orbs.forEach((o) => o.remove()); this.gales.forEach((g) => this.scene.remove(g.mesh));
@@ -194,15 +201,15 @@ export class Game {
   stand() {
     this.tally = { hits: 0, harm: 0, best: 0, t: this.time, eaten: this.banished }; this.phase = 'ward'; this.pulse = -1; this.pulseFor = 0; this.lull = 2.8; this.warned = false; this.skin = !!this.stats.gut.skin; this.tide.start(); this.intro.ready(this.road.waves[this.stage]);
     this.sound.bell(this.stage === 4 ? 110 : 147);
-    this.ui.title(this.stage === 4 ? 'The last gate' : `Gate ${this.stage + 1}`, this.heat ? 'They have heard of you. More are coming' : 'Hold them off while he prays');
+    this.ui.title(this.stage === 4 ? this.road.final ?? 'The last gate' : `Gate ${this.gate}`, this.heat ? 'They have heard of you. More are coming' : 'Hold them off while he prays');
     this.ui.goal('Protect the traveller');
     if (!this.toldShelter) { this.toldShelter = true; this.ui.meet('Shelter', 'Press Q to protect the traveller. Eat something first, and his shelter strikes back'); }
   }
   opened() {
     // How well was it held? Two marks each for you, for him, and for style
-    const y = this.tally, marks = (y.hits <= 1 ? 2 : y.hits <= 3 + this.stage ? 1 : 0) + (y.harm < 10 ? 2 : y.harm < 35 + 15 * this.stage ? 1 : 0) + (y.best >= 4 ? 2 : y.best >= 2 ? 1 : 0);
+    const y = this.tally, marks = (y.hits <= 1 ? 2 : y.hits <= 3 + this.depth ? 1 : 0) + (y.harm < 10 ? 2 : y.harm < 35 + 15 * this.depth ? 1 : 0) + (y.best >= 4 ? 2 : y.best >= 2 ? 1 : 0);
     this.grade = { marks, name: ['Held', 'Held', 'Well held', 'Well held', 'Splendid', 'Splendid', 'Flawless'][marks], more: marks >= 4, text: `${y.hits ? `Hit ${y.hits === 1 ? 'once' : `${y.hits} times`}` : 'Never hit'}, the traveller lost ${Math.round(y.harm)} health, best Flow: ${y.best < 0 ? 'none' : RANKS[y.best]}` };
-    this.tries = 0; if (marks >= 4) this.fine++; const glims = this.purse?.earn(gateGlims(this.stage, marks, this.banished + this.spirits.filter((q) => q.state === 'daze' && !q.def.boss).length - y.eaten)) ?? 0; for (const q of this.spirits) if (q.state === 'daze') q.keepAlive = true; // the fallen wait for you, and count as eaten already
+    this.tries = 0; if (marks >= 4) this.fine++; const glims = this.pay(gateGlims(this.stage, marks, this.banished + this.spirits.filter((q) => q.state === 'daze' && !q.def.boss).length - y.eaten)); for (const q of this.spirits) if (q.state === 'daze') q.keepAlive = true; // the fallen wait for you, and count as eaten already
     this.earned += glims;
     this.phase = 'open'; this.wait = 4.2; this.tide.stop(); this.bank(); this.patches.clear();
     this.lamp(this.stage, true);
@@ -213,7 +220,7 @@ export class Game {
     const p = this.traveller.position;
     this.bursts.spray({ x: p.x, y: p.y + 1, z: p.z }, ['#ffe08a', '#fff6d0', '#ffb45a'], 70, { speed: 7, up: 4, size: 0.1, life: 1.5, gravity: 1.5 });
     // The fight is won: said plainly, once the last blow has had its moment
-    this.ui.won(this.stage === 4 ? this.road.last : `Gate ${this.stage + 1} safe!`, { stars: marks >= 4 ? 3 : marks >= 2 ? 2 : 1, note: this.grade.more && this.stage < 4 ? `${this.grade.name}! +1 choice` : `${this.grade.name}!`, glims, wait: 0.6 });
+    this.ui.won(this.stage === 4 ? this.road.last : `Gate ${this.gate} safe!`, { stars: marks >= 4 ? 3 : marks >= 2 ? 2 : 1, note: this.grade.more && this.stage < 4 ? `${this.grade.name}! +1 choice` : `${this.grade.name}!`, glims, wait: 0.6 });
     this.later.push({ t: 0.6, fn: () => this.cheer() });
     this.ui.goal('');
   }
@@ -231,7 +238,7 @@ export class Game {
     const pool = BOONS.filter((b) => (this.stats.taken[b.id] || 0) < b.max), pick = [];
     const safe = pool.filter((b) => GUARDS.includes(b.id)); if (safe.length) pick.push(...pool.splice(pool.indexOf(safe[Math.floor(Math.random() * safe.length)]), 1));
     while (pick.length < (this.grade?.more ? 4 : 3) && pool.length) pick.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-    this.nextBite = 0.45; // whoever still lies there is swallowed while you choose
+    this.mode?.offer?.(pick, this.grade?.more ? 4 : 3); this.nextBite = 0.45; // whoever still lies there is swallowed while you choose
     this.phase = 'boon'; this.choices = pick;
     this.ui.boons(pick, (i) => { this.choose(i); this.resumed?.(); }, this.grade, this.stats.taken); this.sound.deal(pick.length);
   }
@@ -300,7 +307,7 @@ export class Game {
   }
   // Its outline ripples from side to side
   quake(k, t) { const s = this.hero.slime, w = Math.sin(t * 27) * k; s.soft.scale.x *= 1 + w; s.soft.scale.z *= 1 - w; s.paint.uniforms.uWobble.value = Math.max(s.paint.uniforms.uWobble.value, k * 7); }
-  grown() { this.settle(); this.shots.shot = null; this.walk(); }
+  grown() { this.settle(); this.shots.shot = null; if (!this.mode?.onward?.()) this.walk(); }
   // Any press after the burst moves on
   skip() { if (this.phase === 'grow' && this.morph?.done && this.morph.t > 1.3) this.grown(); }
   settle() { if (!this.morph) return; this.morph = null; this.hero.hold(null); this.tint(null, 0); this.hero.slime.taste(this.slots.map((s) => s.f)); this.ui.hush(); }
@@ -310,11 +317,11 @@ export class Game {
     if (this.phase === 'lost') return;
     this.phase = 'lost';
     this.sound.bell(82);
-    this.ui.hush(); const { stage } = this; // a moment to see him go down before the window covers it
-    this.ui.after(1100, () => { if (this.phase === 'lost') this.ui.end('Oh no!', `The traveller fell at gate ${stage + 1}`, 'Watch his bar at the top. Press Q to shelter him.', 'Try again'); });
+    this.ui.hush(); const { gate } = this; if (this.mode?.lost?.(gate)) return; // a moment to see him go down before the window covers it
+    this.ui.after(1100, () => { if (this.phase === 'lost') this.ui.end('Oh no!', `The traveller fell at gate ${gate}`, 'Watch his bar at the top. Press Q to shelter him.', 'Try again'); });
   }
   win() {
-    this.finishFeast(); this.phase = 'won'; for (const q of this.spirits) q.remove(); // nobody left over may stand in the ending
+    this.finishFeast(); this.phase = 'won'; for (const q of this.spirits) q.remove(); if (this.mode?.win?.()) return; // nobody left over may stand in the ending
     const stars = this.fine >= 4 ? 3 : this.fine >= 2 ? 2 : 1, best = this.progress?.finish(this.index, this.time, stars, Object.keys(this.stats.taken)) ?? false; this.tide.stop(); if (this.world.bell) this.world.bell.visible = true; this.earned += this.purse?.earn(stars * 10) ?? 0;
     this.finale.start({ time: this.time, stars, glims: this.earned, spirits: this.banished, held: this.fine, best, taken: this.stats.taken });
   }
@@ -326,7 +333,7 @@ export class Game {
   /* ------------------------------------------------------ flow and flavour */
 
   level(f) { const n = this.stats.eaten[f]; return n < 1 ? 0 : n < 6 ? 1 : n < 16 ? 2 : 3; }
-  dress() { this.hero.wear({ wisp: this.level('shadow'), caster: this.level('ember'), brute: this.level('stone') }); this.hero.slime.size = (1 + 0.06 * this.stage) * (1 + 0.25 * this.hero.slime.full); this.hero.traits.set(this.stats.taken); }
+  dress() { this.hero.wear({ wisp: this.level('shadow'), caster: this.level('ember'), brute: this.level('stone') }); this.hero.slime.size = (1 + 0.06 * this.depth) * (1 + 0.25 * this.hero.slime.full); this.hero.traits.set(this.stats.taken); }
   // Flow rises with variety: the same move again and again earns next to nothing
   gain(amount, what) {
     const times = this.recent.filter((r) => r === what).length;
@@ -563,6 +570,7 @@ export class Game {
     return r;
   }
   downed(s) {
+    this.mode?.downed?.(s);
     if (s.burn > 0 && this.stats.gut.popcorn && !s.def.boss && this.phase !== 'train') { const q = s.position.clone(); s.burn = 0; this.later.push({ t: 0.14, fn: () => { this.strokes.blast(q.clone().setY(q.y + 0.6), 1.5); this.strokes.ring(q, 2.3, { edge: '#ff6a2a', core: '#fff0a8' }); this.bursts.spray({ x: q.x, y: q.y + 0.7, z: q.z }, ['#ff6a2a', '#ffd060', '#fff6e2'], 16, { speed: 7, up: 6, size: 0.12, life: 0.9, gravity: 5 }); this.sound.blast(); this.shake = Math.max(this.shake, 0.18); this.area([q], 2.3, { dmg: 2.4 * this.stats.damage, poise: 2, force: 0.5, burn: 1.2 }); } }); }
     this.streak.kill(s); s.mark = null; this.sound.fell(); this.flourish.fall({ x: s.position.x, y: s.position.y + s.def.size, z: s.position.z }, s.def.size, s.def.robe);
     const at = { x: s.position.x, y: s.position.y + s.def.size, z: s.position.z };
@@ -624,14 +632,14 @@ export class Game {
   }
   // What goes down stays in the belly. It is kept for good once the gate is lit, so a lost gate feeds you nothing
   feed(f, n, shown) {
-    if (this.phase === 'train' || !this.belly) return; this.fed[f] = (this.fed[f] ?? 0) + n;
+    if (this.phase === 'train' || !this.belly) return; n = this.belly.worth(f, n); this.fed[f] = (this.fed[f] ?? 0) + n;
     if (shown && !this.finale.on) { const p = this.hero.position; this.ui.fed(new THREE.Vector3(p.x, p.y + 1.5 * this.hero.slime.size, p.z), n, FLAVOURS[f], this.camera); }
     if (['open', 'boon', 'grow', 'won'].includes(this.phase)) this.bank();
   }
-  bank() { if (!this.belly) return; this.belly.add(this.fed); this.fed = {}; this.digest(); this.dress(); }
+  bank() { if (!this.belly) return; if (this.mode?.bank?.(this.fed)) { this.fed = {}; return; } this.belly.add(this.fed); this.fed = {}; this.digest(); this.dress(); }
   // Turns what is in the belly into strength, on top of whatever this journey has given
   digest() {
-    if (!this.belly) return; const st = this.stats, was = st.gut, now = this.belly.gut(), hp = now.hp - (was.hp ?? 0); st.damage += now.damage - (was.damage ?? 0); st.max += hp; st.hp = Math.min(st.max, st.hp + hp); st.gut = now;
+    if (!this.belly) return; const st = this.stats, was = st.gut, now = this.belly.gut(this.mode?.free), hp = now.hp - (was.hp ?? 0); st.damage += now.damage - (was.damage ?? 0); st.max += hp; st.hp = Math.min(st.max, st.hp + hp); st.gut = now;
     if (was.damage !== undefined) for (const f of ORDER) for (const p of GIFTS[f].powers) if (now[p.id] && !was[p.id]) this.grewPower = p;
     this.hero.slime.fill(this.belly.total, this.belly.powers);
   }
@@ -659,7 +667,7 @@ export class Game {
   }
   swallowed(s) {
     const st = this.stats, p = this.hero.position;
-    this.mend(2); this.banished++; st.hp = Math.min(st.max, st.hp + 3 + st.leech);
+    this.book?.ate?.(s); this.molt?.ate(s); this.mend(2); this.banished++; st.hp = Math.min(st.max, st.hp + 3 + st.leech);
     this.hero.slime.gulp = 0.85; this.hero.slime.feed = 0; if (!this.hero.human) this.hero.slime.stretchV -= 7; this.sound.gulp(); this.sound.banish(); this.cry('yum', { wait: 0.1, urgent: true }); this.gain(7, 'swallow');
     this.bursts.spray({ x: p.x, y: p.y + 0.8, z: p.z }, [FLAVOURS[s.def.flavour].pale, FLAVOURS[s.def.flavour].colour, '#fff6e2'], 14, { speed: 3.5, up: 3, size: 0.08, life: 0.9, gravity: 2 });
     if (s.def.boss) { this.boss = null; this.shake = 0.6; this.bursts.spray({ x: p.x, y: p.y + 1, z: p.z }, ['#5d4a96', '#ffe08a', '#ff8a4a'], 110, { speed: 9, up: 6, size: 0.17, life: 1.6, gravity: 2 }); }
@@ -727,12 +735,12 @@ export class Game {
     if (who === hero && this.skin && this.phase === 'ward' && !this.cine && !this.echo.on && !this.theatre.locked) { // stone belly: the first one bounces off
       this.skin = false; this.safe = 0.8; this.sound.clang(); this.sound.thump(false); hero.squash = 0.5; this.strokes.ring(p, 2, { edge: '#c9a070', core: '#fff0c9' }); this.bursts.spray({ x: p.x, y: p.y + 0.7, z: p.z }, ['#c9a070', '#fff0c9', '#8a6a50'], 20, { speed: 5, up: 3, size: 0.1 }); this.ui.move('Thick skin', 'That one did nothing', '#fff0c9'); return 'blocked';
     }
-    this.wound(who, atk.dmg, x, z);
+    this.wound(who, atk.dmg, x, z); this.mode?.hurt?.(who, s ?? from);
     return 'hurt';
   }
   wound(who, amount, x, z) {
     if (!['ward', 'walk', 'train'].includes(this.phase) || this.cine || this.echo.on || this.theatre.locked) return;
-    amount *= (1 + 0.12 * this.stage) * Math.max(0.4, 0.82 ** this.tries); // each retry of a gate is a little kinder
+    amount *= (this.mode?.harm ?? 1) * (1 + 0.12 * this.depth) * Math.max(0.4, 0.82 ** this.tries); // each retry of a gate is a little kinder
     const p = who.position;
     if (who === this.hero) {
       this.stats.hp -= amount * 1.2 * (this.phase === 'train' ? 0 : 1); this.safe = 0.75; this.hurt = 1; this.freeze = 0.07; this.shake = Math.max(this.shake, 0.24);
@@ -801,6 +809,7 @@ export class Game {
     const s = new Spirit(this.scene, kind, x, z);
     this.spirits.push(s);
     this.bursts.spray({ x, y: s.position.y + 0.3, z }, ['#33265a', '#8b6cc4', '#ff8a4a'], 12, { speed: 2.5, up: 3, size: 0.1 * s.def.size, life: 0.9 });
+    this.mode?.spawned?.(s); this.book?.spawned?.(s);
     if (MEET[kind] && !this.met[kind]) { this.met[kind] = true; this.ui.meet(...MEET[kind]); }
     return s;
   }
@@ -808,7 +817,7 @@ export class Game {
     for (const [kind, n] of Object.entries(list)) for (let i = 0; i < n; i++) { const s = this.spawn(kind, around, near, far); if (s.def.boss) { this.boss = s; s.calls = 0; } }
   }
   // Held the last gate splendidly? Then this one sends more, and they press harder. Never on a retry.
-  get heat() { return this.stage > 0 && this.tries === 0 && !!this.grade?.more; }
+  get heat() { return this.depth > 0 && this.tries === 0 && !!this.grade?.more; }
   nextPulse() { this.pulse++; this.pulseFor = 0; this.summon(this.road.waves[this.stage][this.pulse]); if (this.heat) { const [a, b] = Object.keys(this.road.extra); this.summon({ [a]: this.stage === 4 ? 3 : 1, ...(this.pulse === 1 && this.stage < 4 ? { [b]: 1 } : {}) }); } this.sound.rise(); if (this.boss) (this.theatre.leave(), this.intro.start(this.boss)); }
 
   // They take turns. Two at once at most (three if you are doing very well), and only one may go for the traveller (two then, from gate 4). None while you are down.
@@ -818,9 +827,9 @@ export class Game {
     if (this.lastAsk < 0.35 || this.downFor > 0) return false;
     if (s.name === 'dancer' && this.spirits.some((o) => o !== s && o.name === 'dancer' && o.busy)) return false; // they dance in turn
     const busy = this.spirits.filter((o) => o.busy && o.alive), far = !!s.def.far;
-    if (busy.filter((o) => !!o.def.far === far).length >= (far ? 1 : this.stage > 1 && this.heat ? 3 : this.stage > 0 ? 2 : 1) || busy.length >= 2 + Math.min(2, this.stage)) return false;
+    if (busy.filter((o) => !!o.def.far === far).length >= (far ? 1 : this.depth > 1 && this.heat ? 3 : this.depth > 0 ? 2 : 1) || busy.length >= 2 + Math.min(2, this.depth)) return false;
     this.lastAsk = 0; const bait = this.guard.f && this.guard.t > 1.6 && this.guard.left > 0; // a fed shelter smells good to them
-    const old = this.phase !== 'train' && busy.filter((o) => o.prey === this.traveller).length < (this.heat && this.stage > 2 ? 2 : 1) && Math.random() < (s.name === 'dancer' || s.def.boss ? 0.15 : 0.34) * (this.heat ? 1.7 : 1) * (bait ? 2 : 1) * lerp(0.35, 1, clamp(this.life.hp / this.life.max / 0.6, 0, 1)); // they press him less when he is nearly gone
+    const old = this.phase !== 'train' && busy.filter((o) => o.prey === this.traveller).length < (this.heat && this.depth > 2 ? 2 : 1) && Math.random() < (s.name === 'dancer' || s.def.boss ? 0.15 : 0.34) * (this.heat ? 1.7 : 1) * (bait ? 2 : 1) * lerp(0.35, 1, clamp(this.life.hp / this.life.max / 0.6, 0, 1)); // they press him less when he is nearly gone
     s.prey = old ? this.traveller : this.twin.on ? this.twin : this.hero;
     return true;
   }
@@ -912,7 +921,7 @@ export class Game {
   update(dt) {
     if (this.intro.update(dt)) return; // the last spirit is making its entrance
     const { hero, traveller: tr, stats: st, ui } = this, hp = hero.position, tp = tr.position;
-    if (!['title', 'won', 'lost', 'boon'].includes(this.phase)) this.time += dt;
+    if (!['title', 'won', 'lost', 'boon'].includes(this.phase)) this.time += dt; this.mode?.update?.(dt);
     this.safe = Math.max(0, this.safe - dt);
     this.hurt = damp(this.hurt, 0, 4, dt);
     this.shake = damp(this.shake, 0, 7, dt);
@@ -926,7 +935,7 @@ export class Game {
     this.patches.update(dt, this); this.twin.update(dt, () => this.bursts.spray({ x: this.twin.position.x, y: this.twin.position.y + 0.5, z: this.twin.position.z }, ['#8b6cc4', '#d9c6ff', '#2b1f52'], 18, { speed: 3, up: 3, size: 0.1, life: 0.7 })); this.flowing(dt); this.stun = Math.max(0, this.stun - dt); this.tide.update(dt);
     if (this.phase === 'train') this.teach(dt); else if (this.phase === 'grow') this.morphing(dt); else if (this.phase === 'boon') this.feast(dt); else if (this.news && this.phase === 'walk') { const n = this.news; this.news = null; this.later.push({ t: 1.4, fn: () => this.phase === 'walk' && this.ui.title(...n) }); } // what a flavour learned behind the cards is told once they are gone
     if (this.grewPower && this.phase === 'walk' && !this.news) { const p = this.grewPower; this.grewPower = null; this.later.push({ t: 3.6, fn: () => { if (this.phase === 'walk') { this.ui.meet(`New power: ${p.name}`, p.text); this.sound.chosen(); } } }); }
-    if (this.downFor > 0 && (this.downFor -= dt) <= 0) { st.hp = Math.round(st.max * 0.5); this.safe = 1.5; }
+    this.molt?.update(dt); if (this.downFor > 0 && (this.downFor -= dt) <= 0) { st.hp = Math.round(st.max * 0.5); this.safe = 1.5; }
 
     const pose = { lookAt: hp.clone().setY(hp.y + 1.6) }, gap = tp.distanceTo(hp);
     if (this.phase === 'walk') {
@@ -935,7 +944,7 @@ export class Game {
       if (this.ambush && !this.warned && tp.z < this.midway + 2.15 * WARN) { this.warned = true; this.sound.approach(); }
       if (this.ambush && tp.z < this.midway) { this.warned = false; this.summon(this.ambush); this.ambush = null; ui.ambush(); this.sound.rise(); }
       if (foes) { pose.pray = 1; ui.goal('Protect the traveller'); this.fought = true; }
-      else if (this.fought) { this.fought = false; ui.won('Road clear!', { wait: 0.5 }); this.sound.won(true); this.cry('yay', { wait: 0.4 }); ui.goal(`Walk with the traveller to gate ${this.stage + 1}`); }
+      else if (this.fought) { this.fought = false; ui.won('Road clear!', { wait: 0.5 }); this.sound.won(true); this.cry('yay', { wait: 0.4 }); ui.goal(`Walk with the traveller to gate ${this.gate}`); }
       if (!foes && (this.hum = (this.hum ?? 5) - dt) < 0) { this.hum = 8 + Math.random() * 8; this.cry(Math.random() < 0.6 ? 'hop' : 'yum', { volume: 0.55 }); } // it chatters to itself on the way
       if (!foes) this.mend(2.5 * dt); // he gets his breath back on a quiet road
       if (foes) { /* he waits */ } else if (left <= 0.05) this.stand();
@@ -959,7 +968,7 @@ export class Game {
       if (this.phase === 'ward' && this.boss?.state === 'daze') ui.goal('Swallow the old spirit');
     } else if (this.phase === 'open') {
       pose.happy = true; pose.wave = 1;
-      if ((this.wait -= dt) <= 0) { if (this.stage === 4) this.win(); else this.offer(); }
+      if ((this.wait -= dt) <= 0) { if (this.mode?.lit?.()) { /* it asks first */ } else if (this.stage === 4) this.win(); else this.offer(); }
     } else if (this.phase === 'lost') pose.down = 1;
     else if (this.phase !== 'title') pose.happy = true;
     if (this.finale.on) { pose.wave = 1; pose.lookAt = null; this.finale.update(real); }

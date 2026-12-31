@@ -1,5 +1,6 @@
 // The road chooser: which roads are open, which are finished, and the padlock that springs open once
 import { LEVELS } from './levels.js';
+import { MODES } from './modes.js';
 import { star } from './stickers.js';
 
 const INK = '#5c1a2c', PADLOCK = `<svg class="padlock" viewBox="0 0 100 112" aria-hidden="true"><g class="shackle" fill="none" stroke-linecap="round"><path d="M28 58V36a22 22 0 0 1 44 0v22" stroke="${INK}" stroke-width="24"/><path d="M28 58V36a22 22 0 0 1 44 0v22" stroke="#fffbe6" stroke-width="11"/></g><rect x="10" y="50" width="80" height="56" rx="15" style="fill:var(--lock)" stroke="${INK}" stroke-width="7"/><path d="M50 69a8 8 0 0 1 4.500 14.600V93h-9v-9.400A8 8 0 0 1 50 69z" fill="${INK}"/></svg>`;
@@ -22,8 +23,8 @@ export function chooser(ui, progress, now, pick) {
   box.innerHTML = LEVELS.map((l, i) => {
     const open = progress.open(i), done = progress.done(i), fresh = i === 1 && progress.fresh, n = progress.shown(i);
     return `<button class="road r${i}${open ? '' : ' shut'}${fresh ? ' fresh' : ''}" aria-pressed="${i === now}" ${open ? '' : 'aria-disabled="true"'}><b>${open ? `<i>${i + 1}</i>` : ''}${!open || fresh ? PADLOCK : ''}</b><strong>${l.name}</strong><span>${open ? [0, 1, 2].map((k) => star(k < n)).join('') : `<span class="heard">Locked.</span>Finish road ${i} first`}</span>${open && done ? `<em>${TICK}Done</em>` : ''}</button>`;
-  }).join('');
-  [...box.children].forEach((b, i) => b.addEventListener('click', () => { if (progress.open(i)) { pick(i); return; } b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); rattle(ui.sound); }));
+  }).join('') + MODES.map((m) => { const open = m.open(progress); return `<button class="road mode m-${m.id}${open ? '' : ' shut'}" style="--m:${m.colour}" aria-pressed="${m.id === now}" ${open ? '' : 'aria-disabled="true"'}>${open ? '' : `<b>${PADLOCK}</b>`}<strong>${m.name}</strong><span>${open ? m.line(progress) : '<span class="heard">Locked.</span>Finish road 1 first'}</span></button>`; }).join('');
+  [...box.children].forEach((b, i) => b.addEventListener('click', () => { const m = MODES[i - LEVELS.length]; if (m ? m.open(progress) : progress.open(i)) { pick(m ? m.id : i); return; } b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); rattle(ui.sound); }));
   if (held >= 0) box.children[held].focus({ preventScroll: true }); // drawing the tiles again must not lose the keyboard's place
   if (progress.fresh) ui.after(1100, () => { const b = box.querySelector('.fresh'); if (b) spring(ui, progress, b); });
 }
