@@ -161,6 +161,7 @@ ui.on('#retrain', () => over(() => { game.trained = false; paused = false; ui.sh
 ui.on('#end .big', () => over(() => { ui.show('#end', false); game.retry(); focus.copy(hero.position); capture(); }, 180));
 ui.on('#finale .big', () => (game.mode ? home() : over(() => depart(road + 1 < LEVELS.length ? road + 1 : road), 180))); // a special journey offers the way home, or itself again
 ui.on('#finale .alt', () => (game.mode ? over(() => { setOff(); step(1 / 60); draw(); }, 180) : road + 1 < LEVELS.length ? over(() => depart(road), 180) : home()));
+ui.on('#finale .go-home', home);
 ui.$('#finale').addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) game.finale.skip(); });
 
 addEventListener('keydown', (e) => {

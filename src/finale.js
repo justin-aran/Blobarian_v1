@@ -1,5 +1,6 @@
 // The ending: the five lanterns answer one by one, paper lanterns fill the sky, and the slime cannot keep still.
 import * as THREE from 'three';
+import { LEVELS } from './levels.js';
 import { footing, glsl, pathX, shared, terrainHeight } from './paint.js';
 
 const FIRST = 0.9, GAP = 0.42, TITLE = 3.35, CARD = 6.4, N = 70;
@@ -40,6 +41,8 @@ export class Finale {
     this.eye.set(p.x - 0.6, terrainHeight(p.x - 0.6, p.z + 0.3), p.z + 0.3); Object.assign(g.look, { yaw: 0, tilt: 0.12, wantDist: 7.6 });
     this.sky.position.set(p.x, p.y, p.z); this.sky.visible = true;
     if (g.shots.on) g.shots.cut({ hold: 600, yaw: [0.42, 0.42], pitch: 0.03, dist: 1.0, lift: 0.75 });
+    const last = !g.mode && g.index === LEVELS.length - 1; // the last road's own way home is the Home button
+    g.ui.$('#finale .alt:not(.go-home)').hidden = last; g.ui.$('#finale .go-home').hidden = !!g.mode; // a special journey's big button is already Home
     g.ui.finale(g.road.done);
   }
   // Someone in a hurry goes straight to the end card
