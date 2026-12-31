@@ -242,4 +242,4 @@ class Endless {
   }
 }
 
-export const ENDLESS = { id: 'endless', name: 'The Endless Road', colour: '#7a4fa8', blurb: 'The gates never stop. Carry your sack home, or walk on and risk half. Your belly counts four times here.', open: (progress) => progress.done(0), line: () => { const { best } = load(); return best ? `Furthest: gate ${best}` : 'How far can you go?'; }, make: (o) => new Endless(o) };
+export const ENDLESS = { id: 'endless', name: 'The Endless Road', colour: '#7a4fa8', blurb: 'The gates never stop. Carry your sack home, or walk on and risk half. Your belly counts four times here.', open: (progress) => progress.done(0) && progress.done(1), need: 'Finish roads 1 and 2 first', line: () => { const { best } = load(); return best ? `Furthest: gate ${best}` : 'How far can you go?'; }, make: (o) => new Endless(o) };
