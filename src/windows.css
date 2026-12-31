@@ -451,3 +451,11 @@ html.touch #sack { right: calc(var(--r) + 76px); top: calc(var(--top) + 13px); g
 @media (max-height: 500px) and (orientation: landscape) { html.touch #choice .board { width: min(560px, 80vw); } html.touch #choice .inside p { margin-top: 10px; font-size: 17px; } html.touch .loot b { font-size: 34px; } html.touch .loot svg { width: 28px; height: 30px; } html.touch #choice .tray .big { padding: 7px 8px 11px !important; } html.touch #choice .tray small { font-size: 14px; } html.touch .far { display: inline; font-size: 20px; } html.touch .far b { font-size: 42px; } html.touch #choice .pill { margin: 0 8px 13px 22px; font-size: 17px; } }
 @media (prefers-reduced-motion: reduce) { #sack, #sack * { animation: none !important; } }
 html.touch #foot .menu h2 { text-align: left; padding-left: 6px; } /* clear of the Done tags */
+
+/* Credits: the button beside the save code, and its window */
+#start .tune .go-creator { margin: 0 0 0 8px; padding: 4px 14px 7px !important; border-radius: 99px; font-size: 15px; }
+html.touch #start .tune .go-creator { font-size: 13px; padding: 3px 12px 6px !important; }
+#creator { z-index: 6; } #creator .board { width: min(480px, 90vw); }
+#creator p { margin: 0; } #creator .role { font-size: 18px; font-weight: 600; } #creator .who { font-size: 38px; font-weight: 700; color: var(--sun); line-height: 1.2; }
+#creator a { display: inline-block; margin: 4px 0; color: var(--cream); font-weight: 700; overflow-wrap: anywhere; }
+#creator .note { margin: 14px 0 10px; font-size: 19px; line-height: 1.35; font-weight: 600; text-wrap: balance; } #creator .more { font-size: 14px; }

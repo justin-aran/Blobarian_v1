@@ -23,6 +23,7 @@ import { MODES } from './modes.js';
 import { settle } from './endless.js';
 import { Book } from './book.js';
 import { SaveCode } from './savecode.js';
+import { Creator } from './creator.js';
 import { Molt } from './molt.js';
 
 const WALK = 4.4, RUN = 6.3, JUMP = 6.2, GRAVITY = 15;
@@ -63,6 +64,7 @@ const purse = (game.purse = new Purse()), outfit = new Outfit(scene, hero); outf
 const shop = new Shop(ui, purse, outfit, { open() { title.fit(true); focusShop(); }, close() { title.fit(false); shop.count(); }, bought() { sound.chosen(); game.cry('yay', { wait: 0.35, urgent: true }); hero.slime.stretchV += 9; } });
 const belly = (game.belly = new Belly()), jars = new Jars(ui, belly); belly.changed = () => jars.count(); game.showBelly = (done) => { if (!belly.fresh) return false; jars.open(done); return true; }; const molt = (belly.molt = game.molt = new Molt(belly, { game, ui, jars, sound, scene, camera, title })); settle(game); game.digest(); game.dress();
 const book = (game.book = new Book(game, ui)), code = new SaveCode(ui); ui.on('.go-book', () => { sound.start(); book.open(); }); ui.on('.go-code', () => { sound.start(); code.open(); });
+const creator = new Creator(ui); ui.on('.go-creator', () => { sound.start(); creator.open(); });
 ui.on('.go-belly', () => { sound.start(); jars.open(); });
 outfit.changed = () => { game.ownHue = null; }; purse.changed = () => shop.count();
 title.toy = new Toy(shop.e, camera, hero, { sound, cry: (name, how) => game.cry(name, how), puff(kind, n) {
