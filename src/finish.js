@@ -8,11 +8,19 @@ import { lite } from './touch.js';
 const vert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 const RAYS = lite ? 12 : 26;
+// The same four neighbouring patches of nine, but the places they share are looked at only once
+const ROW = [-2, -1, 0, 1, 2], at = (i, j) => `k${i + 2}${j + 2}`, nine = (f, a, b) => [0, 1, 2].flatMap((i) => [0, 1, 2].map((j) => f(at(a * i, b * j)))).join(' + ');
+const STROKES = `vec3 strokes(vec2 px) {
+          ${ROW.flatMap((i) => ROW.map((j) => `vec3 ${at(i, j)} = texture2D(tMap, vUv + px * vec2(${i}.0, ${j}.0)).rgb, ${at(i, j)}_ = ${at(i, j)} * ${at(i, j)};`)).join(' ')}
+          vec3 sum = vec3(0.0), m, s; float total = 0.0, w;
+          ${[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => `m = (${nine((k) => k, a, b)}) / 9.0; s = abs((${nine((k) => k + '_', a, b)}) / 9.0 - m * m); w = 1.0 / (0.00002 + pow(s.r + s.g + s.b, 2.0)); sum += m * w; total += w;`).join('\n          ')}
+          return sum / total;
+        }`;
 
 export class Finish {
   constructor(renderer) {
     this.renderer = renderer;
-    const opts = { type: lite ? THREE.UnsignedByteType : THREE.HalfFloatType, depthBuffer: false };
+    const opts = { type: THREE.UnsignedByteType, depthBuffer: false };
     this.main = new THREE.WebGLRenderTarget(4, 4, { type: opts.type, samples: lite ? 0 : 4 });
     this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
     this.a = new THREE.WebGLRenderTarget(4, 4, opts);
@@ -44,7 +52,7 @@ export class Finish {
     }));
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: {
-        ...(lite ? { uNoise: shared.uNoise } : {}),
+        uNoise: shared.uNoise,
         tMap: { value: this.main.texture }, tDepth: { value: this.main.depthTexture }, tSoft: { value: this.a.texture }, tRays: { value: this.rays.texture }, uPaint: { value: 1 }, uFine: { value: 1 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uGloom: { value: new THREE.Vector3(0, 1, 0) }, uMist: { value: new THREE.Vector3() }, uLift: { value: new THREE.Vector3() }, uDark: { value: 0 }, uHurt: { value: 0 }, uInk: { value: 0 }, uImpact: { value: 0 }, uLines: { value: 0 }, uSeed: { value: 0 }, uBurst: { value: 0 }, uBurstAt: { value: 5 }, uBurstCol: { value: new THREE.Color('#e8643a') },
         uStage: { value: 0 }, uShape: { value: 0 }, uWax: { value: 0 }, uCut: { value: 0 }, uSlant: { value: 0 }, uMidst: { value: new THREE.Vector2(0.5, 0.5) }, uRim: { value: new THREE.Color() },
         uSize: { value: new THREE.Vector2() }, uSunAt: { value: new THREE.Vector3() }, uNear: { value: 0.1 }, uFar: { value: 1 }, uFocus: { value: 6 },
@@ -58,18 +66,18 @@ export class Finish {
         ${MASK}
         // Kuwahara filter: each pixel takes the calmest of four neighbouring patches,
         // which gathers detail into flat, hard-edged strokes.
-        vec3 strokes(vec2 px) {
+        ${lite ? '' : STROKES}
+        ${lite ? `vec3 strokes(vec2 px) {
           vec3 sum = vec3(0.0); float total = 0.0;
           for (int q = 0; q < 4; q++) {
             vec2 dir = vec2(q < 2 ? -1.0 : 1.0, q % 2 == 0 ? -1.0 : 1.0) * px;
             vec3 m = vec3(0.0), s = vec3(0.0);
-            ${lite ? 'for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) { vec3 c = texture2D(tMap, vUv + dir * (0.5 + 1.25 * vec2(float(i), float(j)))).rgb; m += c; s += c * c; } m *= 0.25; s = abs(s * 0.25 - m * m);' : `for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { vec3 c = texture2D(tMap, vUv + dir * vec2(float(i), float(j))).rgb; m += c; s += c * c; }
-            m /= 9.0; s = abs(s / 9.0 - m * m);`}
+            for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) { vec3 c = texture2D(tMap, vUv + dir * (0.5 + 1.25 * vec2(float(i), float(j)))).rgb; m += c; s += c * c; } m *= 0.25; s = abs(s * 0.25 - m * m);
             float w = 1.0 / (0.00002 + pow(s.r + s.g + s.b, 2.0));
             sum += m * w; total += w;
           }
           return sum / total;
-        }
+        }` : ''}
         void main() {
           vec3 on = vec3(1.0, 0.0, 0.0); // a finishing move's stage opens over the world: each is worked out only where it shows
           if (uStage != 0.0) { on = stage(vUv, uSize.x / uSize.y, noise(vUv * vec2(16.0, 9.0) * 0.9 + 4.0) * 0.7 + noise(vUv * vec2(16.0, 9.0) * 3.1) * 0.3); if (uStage > 0.0 ? on.x < 0.003 : on.x > 0.997) discard; }
@@ -98,7 +106,7 @@ export class Finish {
           col *= 1.0 - smoothstep(0.35, 0.8, corner) * 0.45 * uDark;
           if (uHurt > 0.0) col = mix(col, vec3(0.80, 0.12, 0.16), smoothstep(0.32, 0.75, corner + (noise(vUv * 9.0) - 0.5) * 0.12) * uHurt);
           vec3 paper = vec3(0.97, 0.93, 0.82), sumi = vec3(0.10, 0.08, 0.16);
-          float tone = dot(lamp, vec3(0.3, 0.59, 0.11)) + (${lite ? 'uInk + uImpact > 0.0 ? noise(vUv * uSize / 26.0) : 0.5' : 'noise(vUv * uSize / 26.0)'}) * 0.14 - 0.07;
+          float tone = dot(lamp, vec3(0.3, 0.59, 0.11)) + (uInk + uImpact > 0.0 ? noise(vUv * uSize / 26.0) : 0.5) * 0.14 - 0.07;
           if (uInk > 0.0) { // the world turned to ink on paper, keeping only its reds and lights
             vec3 wash = mix(sumi, mix(vec3(0.42, 0.40, 0.46), paper, smoothstep(0.50, 0.56, tone)), smoothstep(0.24, 0.30, tone));
             float red = smoothstep(0.16, 0.3, lamp.r - max(lamp.g, lamp.b));
@@ -138,7 +146,8 @@ export class Finish {
     }));
   }
   get passes() { return [this.blur, this.shafts, this.quad].map((q) => new THREE.Mesh(new THREE.PlaneGeometry(2, 2), q.material)); } // for getting their paints ready
-  setSize(w, h) {
+  setSize(w, h, smooth = this.main.samples) { // smooth: how many looks each edge gets
+    if (smooth !== this.main.samples) { this.main.samples = smooth; this.main.dispose(); }
     this.main.setSize(w, h);
     const qw = Math.max(1, w >> 2), qh = Math.max(1, h >> 2);
     this.a.setSize(qw, qh); this.b.setSize(qw, qh); this.rays.setSize(qw, qh);
@@ -159,7 +168,7 @@ export class Finish {
     u.uSunAt.value.set(s.x * 0.5 + 0.5, Math.min(s.y * 0.5 + 0.5, 1.1), THREE.MathUtils.smoothstep(front, 0.05, 0.6));
     u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = focus;
     this.shafts.material.uniforms.uSunAt.value.copy(u.uSunAt.value);
-    const shine = u.uSunAt.value.z > 0.004 && u.uFine.value > 0.5; if (!shine && lite) this.shafts.material.uniforms.uSunAt.value.z = 0; if (shine || !lite || !this.dull) { r.setRenderTarget(this.rays); this.shafts.render(r); } this.dull = !shine; // no need to draw a sun that is behind you
+    const shine = u.uSunAt.value.z > 0.004 && u.uFine.value > 0.5; if (!shine) this.shafts.material.uniforms.uSunAt.value.z = 0; if (shine || !this.dull) { r.setRenderTarget(this.rays); this.shafts.render(r); } this.dull = !shine; // no need to draw a sun that is behind you
     const echo = u.uStage.value <= 0 && this.echo?.needs() ? this.echo : null; // the last blow of a gate (lasthit.js) belongs to the world, and a finishing move's stage lies over it
     r.setRenderTarget(echo ? echo.into(r) : null); if (over) r.autoClear = false; this.quad.render(r); if (echo) echo.draw(r, scene, camera);
   }

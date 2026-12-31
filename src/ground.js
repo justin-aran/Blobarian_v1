@@ -1,11 +1,12 @@
-// Phones only: the light, the grass's tones, the path and the tufts, painted from above onto one sheet.
+// The light, the grass's tones, the path and the tufts, painted from above onto one sheet.
 // Every blade of grass and every bit of ground looks its place up there instead of working it all out again.
 // The sheet wraps round, so walking on only ever needs its far edge painted anew. It is gone over a strip at a time.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { glsl, poolAt, shared, REACH, SHEET } from './paint.js';
+import { lite } from './touch.js';
 
-const N = 1024, STRIPS = 32;
+const N = lite ? 1024 : 2048, STRIPS = lite ? 32 : 16;
 export class GroundSheet {
   constructor() {
     this.to = new THREE.WebGLRenderTarget(N, N, { depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });

@@ -36,7 +36,7 @@ const bodyFrag = /* glsl */ `
   void main() {
     vec3 n = normalize(vN), v = normalize(cameraPosition - vW);
     float brush = fbm(vL.xy * 7.0 + vL.z * 5.0) - 0.5, fres = 1.0 - max(dot(n, v), 0.0);
-    float sunny = 0.35 + 0.65 * charShadow(vW + n * 0.05) * (0.4 + 0.6 * ${lite ? 'uPool' : 'sunPool(uHero.xz)'});
+    float sunny = 0.35 + 0.65 * charShadow(vW + n * 0.05) * (0.4 + 0.6 * uPool);
     float ndl = dot(n, uSun) + brush * 0.25;
     vec3 col = mix(uDeep, uMid, smoothstep(-0.15, 0.05, n.y + brush * 0.5 + 0.1));
     // Light that has passed through gathers on the far side, low down

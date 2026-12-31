@@ -44,7 +44,7 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // colours are already i
 renderer.setPixelRatio(1);
 
 const scene = new THREE.Scene();
-if (lite) scene.updateMatrixWorld = (force) => { for (const o of scene.children) if (o.visible) o.updateMatrixWorld(force); }; // where hidden things are matters to nobody
+scene.updateMatrixWorld = (force) => { for (const o of scene.children) if (o.visible) o.updateMatrixWorld(force); }; // where hidden things are matters to nobody
 const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 400);
 const finish = new Finish(renderer);
 const sunShadow = new SunShadow(renderer);
@@ -304,16 +304,17 @@ function step(dt, real = dt) {
 
 /* ------------------------------------------------------- size and frames */
 
-let quality = Math.min(1, (+localStorage.getItem('sharp') || 1) / 0.75), unfit = false; // start one step above what this computer settled on last time
-// A phone changes gear instead: how many pixels, and how much of the grass. It remembers the one that suited it
-// Phones. How hard each gear works: how many dots to paint, how much of the grass stands, brushwork, fine extras (sun shafts, canvas weave)
-const GEARS = [[0.62e6, 1, 1, 1], [0.48e6, 0.85, 1, 1], [0.38e6, 0.65, 1, 0], [0.3e6, 0.5, 0, 0], [0.23e6, 0.35, 0, 0]], LAST = GEARS.length - 1;
+let unfit = false;
+// How hard each gear works: how many dots to paint, how much of the grass stands, brushwork, fine extras (sun shafts, canvas weave), looks at each edge. The one that suits a machine is remembered
+const GEARS = lite ? [[0.62e6, 1, 1, 1, 0], [0.48e6, 0.85, 1, 1, 0], [0.38e6, 0.65, 1, 0, 0], [0.3e6, 0.5, 0, 0, 0], [0.23e6, 0.35, 0, 0, 0]] // phones
+  : [[1.5e6, 1, 1, 1, 4], [1.5e6, 1, 1, 1, 2], [1.5e6, 1, 1, 1, 0], [1.2e6, 1, 1, 1, 0], [0.95e6, 1, 1, 1, 0], [0.75e6, 0.85, 1, 1, 0], [0.55e6, 0.65, 1, 0, 0]], LAST = GEARS.length - 1; // computers
+const SAVED = lite ? 'gear2' : 'gear3', chip = (() => { const x = renderer.getContext(), k = x.getExtension('WEBGL_debug_renderer_info'); return String(k ? x.getParameter(k.UNMASKED_RENDERER_WEBGL) : x.getParameter(x.RENDERER)); })();
+const FIRST = lite ? 1 : /nvidia|geforce|radeon rx|radeon pro|apple m/i.test(chip) ? 0 : 3; // graphics built into the processor start lighter, so the first fight is smooth already
 // beat: how often the screen itself changes. every: how many beats each picture stays up. Pictures shown for equally long look smooth; a quick one after a slow one is what is seen as a stutter
-const gears = { now: clamp(Math.round(+(localStorage.getItem('gear2') ?? 1)) || 0, 0, LAST), every: 0, extra: 0, beat: 1 / 60, beats: [], from: null, pace: 0, t: 0, n: 0, late: 0, fine: 0, rest: 0, cool: 0, tried: false, get span() { return this.beat * (this.every + this.extra); } };
-if (lite) quality = 1;
+const gears = { now: clamp(Math.round(+(localStorage.getItem(SAVED) ?? FIRST)) || 0, 0, LAST), every: 0, extra: lite ? 0 : Math.round((+localStorage.getItem(SAVED) || 0) * 10) % 10 ? 1 : 0, beat: 1 / 60, beats: [], from: null, pace: 0, t: 0, n: 0, late: 0, fine: 0, rest: 0, cool: 0, tried: false, get span() { return this.beat * (this.every + this.extra); } };
 function listen(d) { // finds the screen's own rhythm: a busy phone skips beats but never adds any, so the quick ones tell
   const q = gears; if (d > 0.002 && d < 0.1) q.beats.push(d); if (q.beats.length < 40) { if (!q.every) q.every = 1; return; }
-  const l = q.beats.sort((a, b) => a - b), b = l[8]; q.beats = []; const nice = [1 / 60, 1 / 90, 1 / 120, 1 / 144].reduce((x, y) => (Math.abs(y - b) < Math.abs(x - b) ? y : x)); if (b > 0.0195) return; // too busy to tell
+  const l = q.beats.sort((a, b) => a - b), b = l[8]; q.beats = []; const nice = (lite ? [1 / 60, 1 / 90, 1 / 120, 1 / 144] : [1 / 60, 1 / 75, 1 / 90, 1 / 100, 1 / 120, 1 / 144, 1 / 165, 1 / 240]).reduce((x, y) => (Math.abs(y - b) < Math.abs(x - b) ? y : x)); if (b > 0.0195) return; // too busy to tell
   q.beat = nice; q.every = Math.max(1, Math.round(1 / 60 / nice - 0.45)); // 60 and 90 as they are, 120 and 144 every second beat
 }
 function shift(raw) {
@@ -326,16 +327,32 @@ function shift(raw) {
     else if (q.extra < 1 && q.beat * (q.every + 1) < 0.036) { q.extra++; q.from = null; go(q.beat * (q.every + q.extra) > 0.03 ? 2 : 3); } // it cannot keep up at any size: an even thirty is far smoother than an uneven forty-five
     else { q.from = null; q.rest = 20; }
   } else {
-    q.from = null; q.fine += 0.9; if (q.fine > 6) localStorage.setItem('gear2', q.now); if (q.fine > 18) q.up = false;
+    q.from = null; q.fine += 0.9; if (q.fine > 6) localStorage.setItem(SAVED, q.now); if (q.fine > 18) q.up = false;
     if (q.fine > 25 && late < 0.02 && !q.tried && (q.now > 0 || q.extra)) { q.up = true; q.up_ = q.extra; if (q.extra && q.now < 2) { q.extra = 0; q.fine = 0; } else if (q.now > 0) go(q.now - 1); }
   }
 }
+// Computers: a sharp picture comes first. If smaller pictures do not help, the processor is the limit and not the painting, so the sharpness comes back and each picture stays up one beat longer: an even 48 looks smoother than an uneven 60
+function drive(raw) {
+  const q = gears, span = q.span; q.rest -= raw; q.cool -= raw; q.t += raw; q.n++; if (raw > span * 1.45) q.late++; if (q.t < 1) return;
+  const mean = q.t / q.n, late = q.late / q.n, go = (to) => { q.now = clamp(to, 0, LAST); unfit = true; q.fine = 0; q.cool = 0.6; }; q.t = q.n = q.late = 0; if (q.cool > 0) return;
+  const next = q.extra ? 1 : q.beat * (q.every + 1), slow = () => { q.extra++; q.was = null; q.fine = 0; q.cool = 0.6; };
+  if (late > 0.15 || mean > span * 1.13) {
+    q.fine = 0; if (q.up) { q.up = false; q.tried = true; if (q.extra !== q.up_) q.extra = q.up_; else go(q.now + 1); return; }
+    if (q.rest > 0) return;
+    if (q.was && mean > q.was.mean * 0.94) { go(q.was.now); q.was = null; if (next < 0.022) slow(); else q.rest = 30; return; }
+    if (q.now >= 4 && next < 0.022) { slow(); go(3); return; }
+    if (q.now < LAST) { q.was = { now: q.now, mean }; go(q.now + (mean > span * 1.7 ? 2 : 1)); } else if (next < 0.036) { slow(); go(4); } else q.rest = 20;
+  } else {
+    q.was = null; q.fine += 1; if (q.fine > 6) localStorage.setItem(SAVED, q.now + q.extra / 10); if (q.fine > 18) q.up = false;
+    if (q.fine > 25 && late < 0.02 && !q.tried && (q.now > 0 || q.extra)) { q.up = true; q.up_ = q.extra; if (q.extra) { q.extra = 0; q.fine = 0; } else go(q.now - 1); }
+  }
+}
 function resize() {
-  const budget = Math.sqrt((lite ? GEARS[gears.now][0] : 1.5e6) / (innerWidth * innerHeight)); // at most 1.5 million pixels, fewer in the hand
-  const ratio = Math.min(devicePixelRatio || 1, 1.5, budget) * quality;
+  const budget = Math.sqrt(GEARS[gears.now][0] / (innerWidth * innerHeight));
+  const ratio = Math.min(devicePixelRatio || 1, 1.5, budget);
   const w = Math.max(1, Math.round(innerWidth * ratio)), h = Math.max(1, Math.round(innerHeight * ratio));
   renderer.setSize(w, h, false);
-  finish.setSize(w, h); if (lite) { const [, grass, brush, fine] = GEARS[gears.now], u = finish.quad.material.uniforms; world.mow(grass); u.uPaint.value = brush; u.uFine.value = fine; }
+  { const [, grass, brush, fine, smooth] = GEARS[gears.now], u = finish.quad.material.uniforms; finish.setSize(w, h, smooth); world.mow(grass); u.uPaint.value = brush; u.uFine.value = fine; }
   camera.aspect = w / h;
   camera.fov = camera.aspect < 1 ? 55 : 40;
   camera.updateProjectionMatrix();
@@ -343,27 +360,25 @@ function resize() {
 }
 addEventListener('resize', resize);
 
-const draw = () => { if (lite) world.ready(renderer); 
-  if (lite) { scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; world.group.visible = false; } // once is enough for both pictures, and the land casts no shadow into this one
-  sunShadow.render(scene, hero.position); if (lite) { world.group.visible = true; if (game.theatre.on) scene.matrixWorldAutoUpdate = true; } game.theatre.render(finish, scene, camera, view.dist); scene.matrixWorldAutoUpdate = true; };
+const draw = () => { world.ready(renderer);
+  scene.updateMatrixWorld(); scene.matrixWorldAutoUpdate = false; world.group.visible = false; // once is enough for both pictures, and the land casts no shadow into this one
+  sunShadow.render(scene, hero.position); world.group.visible = true; if (game.theatre.on) scene.matrixWorldAutoUpdate = true; game.theatre.render(finish, scene, camera, view.dist); scene.matrixWorldAutoUpdate = true; };
 
 // ?speed at the end of the address shows how the game is running, to send along when something is not smooth
 let speedo = null; if (/[?&]speed/.test(location.search)) {
-  const e = document.createElement('pre'), x = renderer.getContext(), k = x.getExtension('WEBGL_debug_renderer_info'), chip = String(k ? x.getParameter(k.UNMASKED_RENDERER_WEBGL) : x.getParameter(x.RENDERER)).slice(0, 60); let l = [], worst = 0, slow = 0, all = 0; e.id = 'speedo'; e.style.cssText = 'position:fixed;left:42%;bottom:4px;transform:translateX(-50%);z-index:99;margin:0;padding:5px 10px;border-radius:9px;background:#000c;color:#fff;font:12px/1.35 monospace;pointer-events:none;text-align:center'; document.body.append(e);
+  const e = document.createElement('pre'); let l = [], worst = 0, slow = 0, all = 0; e.id = 'speedo'; e.style.cssText = 'position:fixed;left:42%;bottom:4px;transform:translateX(-50%);z-index:99;margin:0;padding:5px 10px;border-radius:9px;background:#000c;color:#fff;font:12px/1.35 monospace;pointer-events:none;text-align:center'; document.body.append(e);
   speedo = (raw) => { if (raw > 1) return; l.push(raw); all++; worst = Math.max(worst, raw); if (raw > gears.span * 1.45) slow++; if (l.length < 45) return; const mean = l.reduce((a, b) => a + b) / l.length; l = [];
-    e.textContent = `${Math.round(1 / mean)} pictures a second (screen ${Math.round(1 / gears.beat)}, aim ${Math.round(1 / gears.span)})\ngear ${gears.now} of ${LAST}   ${canvas.width}x${canvas.height}   late ${(slow / all * 100).toFixed(1)}%   worst ${Math.round(worst * 1000)} ms\n${chip}`; if (all > 900) { all = slow = worst = 0; } };
+    e.textContent = `${Math.round(1 / mean)} pictures a second (screen ${Math.round(1 / gears.beat)}, aim ${Math.round(1 / gears.span)})\ngear ${gears.now} of ${LAST}   ${canvas.width}x${canvas.height}   late ${(slow / all * 100).toFixed(1)}%   worst ${Math.round(worst * 1000)} ms\n${chip.slice(0, 60)}`; if (all > 900) { all = slow = worst = 0; } };
 }
-// Lower the resolution if the machine cannot hold a smooth frame rate. If that does not
-// help, the limit is elsewhere (a capped display, say), so put the sharpness back.
-let last = performance.now(), pace = 1 / 60, since = 0, trial = null, rest = 0, tick = last, owed = 0;
+let last = performance.now(), pace = 1 / 60, tick = last, owed = 0;
 function frame(now) {
-  requestAnimationFrame(frame); if (lite) { listen((now - tick) / 1000); tick = now; if ((now - last) / 1000 < gears.span - gears.beat * 0.45) return; } // hold this picture for its full time
+  requestAnimationFrame(frame); listen((now - tick) / 1000); tick = now; if ((now - last) / 1000 < gears.span - gears.beat * 0.45) return; // hold this picture for its full time
   if (unfit) { unfit = false; resize(); } // changing size wipes the picture, so only ever just before a new one is drawn
   const raw = (now - last) / 1000;
   last = now;
   if (raw <= 0) return;
   const upright = touch.check(playing()); if (upright && lite) return; // nothing to see behind the sign
-  let real = Math.min(raw, 0.05); if (lite) { // the clock runs a hair early or late from picture to picture. Movement goes by the screen's rhythm instead, and what that owes is paid back little by little
+  let real = Math.min(raw, 0.05); { // the clock runs a hair early or late from picture to picture. Movement goes by the screen's rhythm instead, and what that owes is paid back little by little
     const n = Math.max(1, Math.round(real / gears.beat)) * gears.beat; owed = clamp(owed + real - n, -0.03, 0.03); const pay = clamp(owed, -0.0008, 0.0008); owed -= pay; real = Math.min(0.05, n + pay);
   }
   const dt = real * (paused ? 1 : game.pace(real)); // hits hold still for a beat, big moments slow down
@@ -371,13 +386,8 @@ function frame(now) {
   draw(); speedo?.(raw);
   if (raw > 0.25) return;
   pace += (raw - pace) * 0.04;
-  rest -= raw; if (game.intro.on || game.echo.on || game.morph || game.theatre.locked) { since = 0; return; } // never in the middle of a scene: changing size makes the picture catch
-  if (lite) { if (!paused) shift(raw); return; }
-  since += raw;
-  if (since < 2.5) return;
-  if (trial && pace > trial.pace * 0.93) { quality = trial.quality; trial = null; rest = 30; since = 0; unfit = true; }
-  else if (pace > 1 / 50 && rest <= 0 && quality > 0.5) { trial = { pace, quality }; quality *= 0.75; since = 0; unfit = true; }
-  else { if (trial || quality === 1) localStorage.setItem('sharp', quality); trial = null; }
+  if (game.intro.on || game.echo.on || game.morph || game.theatre.locked) return; // never in the middle of a scene: changing size makes the picture catch
+  if (!paused) (lite ? shift : drive)(raw);
 }
 resize();
 step(1 / 60);
@@ -388,4 +398,4 @@ requestAnimationFrame(frame);
 const freeCursor = () => { if (['boon', 'won', 'lost'].includes(game.phase) && locked()) document.exitPointerLock(); canvas.style.cursor = playing() ? 'none' : ''; requestAnimationFrame(freeCursor); };
 freeCursor(); game.resumed = () => capture();
 
-if (import.meta.env.DEV) window.lab = { touch, belly, jars, molt, book, code, MODES, choose: (id) => { chosen = id; roads(); }, setOff, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, gears, shift, get quality() { return quality; }, get pace() { return pace; } };
+if (import.meta.env.DEV) window.lab = { touch, belly, jars, molt, book, code, MODES, choose: (id) => { chosen = id; roads(); }, setOff, tremor, travel: (i) => { if (i) progress.best[0] ||= 600; travel(i); }, home, depart, progress, title, shop, purse, outfit, finish, scene, step, draw, hero, traveller, view, held, want, fight, body, pause, renderer, camera, focus, get world() { return world; }, get road() { return road; }, game, ui, gears, shift, get pace() { return pace; } };

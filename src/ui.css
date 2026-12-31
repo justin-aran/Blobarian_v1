@@ -126,3 +126,5 @@ html { cursor: url('./cursor.svg') 3 3, auto; }
 button, input, a, label { cursor: url('./cursor-hover.svg') 3 3, pointer; }
 /* Nothing in the corner moves behind a window or a big notice: the blur would have to be redrawn every frame */
 #ui:has(.sheet:not([hidden])) #skills, #ui:has(#won.go:not(.small)) #skills { visibility: hidden; } #ui:has(.sheet:not([hidden])) #skills *, #ui:has(.sheet:not([hidden])) .skill .drop::after, #ui:has(#won.go:not(.small)) #skills *, #ui:has(#won.go:not(.small)) .skill .drop::after { animation: none !important; }
+/* What follows the fight about glides on layers of its own, so nothing under it is painted again */
+html:not(.touch) :is(.arrow, #foe, #foe .stroke i) { will-change: transform; }

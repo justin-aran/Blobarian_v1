@@ -1,4 +1,4 @@
-// Phones choke on many small things to draw, not on big ones. This joins a figure's still pieces, joint by joint and paint by paint.
+// Many small things are slow to draw, big ones are not. This joins a figure's still pieces, joint by joint and paint by paint.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 

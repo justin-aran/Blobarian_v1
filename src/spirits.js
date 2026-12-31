@@ -203,7 +203,7 @@ export class Spirit {
     for (const m of this.paints) { const u = m.uniforms; u.uSoul.value.set(ink.includes(m) ? f.deep : m === this.body ? f.colour : f.pale); u.uSoulPale.value.set(ink.includes(m) ? f.colour : m === this.body ? f.pale : '#ffffff'); }
     this.body.uniforms.uHemless.value = 1; this.ghost = 0; this.eyes = this.face.children[1];
     this.ring = new THREE.Mesh(haloGeo, halo(d.flavour)); this.ring.position.y = k === 'eater' ? 0.5 : 0.62; this.ring.visible = false; this.root.add(this.ring);
-    this.setDissolve(1); for (const m of this.paints) m.uniforms.uOpens.value = 1; if (lite) this.skin = weld(this.root, [this.umbrella]); scene.add(this.root); // opens up when it stands between the camera and you
+    this.setDissolve(1); for (const m of this.paints) m.uniforms.uOpens.value = 1; this.skin = weld(this.root, [this.umbrella]); scene.add(this.root); // opens up when it stands between the camera and you
   }
   get alive() { return !this.gone && !['die', 'daze', 'pulled'].includes(this.state); }
   get solid() { return this.alive && this.state !== 'dive' && !(this.state === 'approach' && this.under > 0.5) && this.state !== 'thrown' && (this.state !== 'rise' || this.t > 0.5); }

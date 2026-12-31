@@ -1,4 +1,4 @@
-// Phones only: a whole figure drawn in one go. Its pieces stay where they are, unseen, and are moved as ever;
+// A whole figure drawn in one go. Its pieces stay where they are, unseen, and are moved as ever;
 // this reads off where each has got to and draws them all together. Paints may still change at any time.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';

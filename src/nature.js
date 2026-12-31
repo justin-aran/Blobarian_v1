@@ -85,15 +85,15 @@ function foliageMesh(dabs, wet) {
       }
     `,
   }));
-  if (lite) { // so that trees out of view cost nothing
+  { // so that trees out of view cost nothing
     const box = new THREE.Box3(), v = new THREE.Vector3(); for (const d of dabs) box.expandByPoint(v.set(...d.p)); geo.boundingSphere = box.expandByScalar(1.2).getBoundingSphere(new THREE.Sphere());
-  } else m.frustumCulled = false;
+  }
   return m;
 }
-// Fewer, bigger dabs, fewest on trees nobody comes near; and the wood parted into stretches along the road
+// Parted into stretches along the road. On phones also fewer, bigger dabs, fewest on trees nobody comes near; and the wood parted into stretches along the road
 const REACH = 26, plot = (z) => Math.round(z / 40);
 function thinned(dabs) {
-  const plots = new Map(); dabs.forEach((d, i) => { const far = Math.abs(d.p[0] - pathX(d.p[2])) > REACH; if (i % 9 >= (far ? 3 : 5)) return; const k = plot(d.p[2]); if (!plots.has(k)) plots.set(k, []); plots.get(k).push({ ...d, r: [d.r[0], d.r[1], d.r[2] * (far ? 1.62 : 1.28), d.r[3]] }); });
+  const plots = new Map(); dabs.forEach((d, i) => { const far = Math.abs(d.p[0] - pathX(d.p[2])) > REACH; if (lite && i % 9 >= (far ? 3 : 5)) return; const k = plot(d.p[2]); if (!plots.has(k)) plots.set(k, []); plots.get(k).push(!lite ? d : { ...d, r: [d.r[0], d.r[1], d.r[2] * (far ? 1.62 : 1.28), d.r[3]] }); });
   return [...plots.values()];
 }
 
@@ -261,7 +261,7 @@ function makeLandmarks(out, wet) {
     out.blockers.push({ x, z, r: 0.24 });
   });
   // Stretches of old fence
-  if (wet) { out.move = makeDrowned({ group, add, at, gate, out, paints: { wood, dark, stone, rope, always, cream, coral } }); if (lite) flock(group, new Set([coral, teal, cream])); return group; }
+  if (wet) { out.move = makeDrowned({ group, add, at, gate, out, paints: { wood, dark, stone, rope, always, cream, coral } }); flock(group, new Set([coral, teal, cream])); return group; }
   const rails = [];
   for (const [z0, s] of [[-6.5, -1], [10.5, 1], [-24, 1], [-48, -1], [-73, 1], [-96, -1]]) {
     let prev = null;
@@ -275,7 +275,7 @@ function makeLandmarks(out, wet) {
     }
   }
   add(group, mergeGeometries(rails), dark);
-  if (lite) { tidy(group, new Set([wood, dark, rope, stone, always, ...out.lamps]), new Set(), 68); flock(group, new Set([coral, teal, cream])); }
+  tidy(group, new Set([wood, dark, rope, stone, always, ...out.lamps]), new Set(), 68); flock(group, new Set([coral, teal, cream]));
   return group;
 }
 
@@ -387,11 +387,11 @@ export function makeNature(level) {
     if (Math.hypot(x, z) > 5) bush(rand() < 0.12 ? 'maple' : rand() < 0.5 ? 'pine' : 'broad', x, z, 0.45 + rand() * 0.5, rand, out);
   }
   const bark = toon({ opens: 1, shade: '#4a3040', lit: '#f5b98a', texture: 0.7, alwaysLit: 1 });
-  if (lite) {
+  {
     const plots = new Map(); let paint; for (const l of thinned(out.dabs)) { const m = foliageMesh(l, wet); m.material = paint ??= m.material; m.renderOrder = 1; group.add(m); }
     for (const w of out.wood) { w.computeBoundingBox(); const k = plot(w.boundingBox.min.z); if (!plots.has(k)) plots.set(k, []); plots.get(k).push(w); }
     for (const l of plots.values()) group.add(new THREE.Mesh(mergeGeometries(l), bark));
-  } else group.add(foliageMesh(out.dabs, wet), new THREE.Mesh(mergeGeometries(out.wood), bark));
+  }
   group.add(makeLandmarks(out, wet), makeFlowers(), makeWings(), makeWind());
   return { group, blockers: out.blockers, casters: out.casters, lamps: out.lamps, bell: out.bell, move: out.move };
 }

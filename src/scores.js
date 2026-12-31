@@ -8,9 +8,11 @@ export class Score {
     const s = this.s, c = s.ctx; this.stop(); if (c?.state !== 'running' || !s.music.strings || !TUNES[id]) return;
     const T = c.currentTime + 0.01, gain = (v, into) => { const g = c.createGain(); g.gain.value = v; g.connect(into); return g; }, before = gain(BED, s.out), after = gain(TAIL, s.deep.past), wet = gain(0.8, s.echo), all = [before, after, wet], keep = [s.to, s.send, s.aside];
     this.till = T + 3; const [part, tail] = TUNES[id], kit = this.kit(T);
-    try { s.to = before; s.send = wet; s.aside = before; part(kit); s.to = s.send = s.aside = after; tail(kit); } finally { [s.to, s.send, s.aside] = keep; }
+    try { s.to = before; s.send = wet; s.aside = before; part(kit); this.lean(kit); s.to = s.send = s.aside = after; tail(kit); } finally { [s.to, s.send, s.aside] = keep; }
     this.off = (soft) => { const t = c.currentTime; for (const g of all) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, soft); } setTimeout(() => all.forEach((g) => g.disconnect()), soft * 8000 + 100); };
   }
+  // The last thing before the silence: the fifth of the chord, low and twice, so the blow falls home from it
+  lean({ chord: [, , c], pluck }) { [1.46, 1.6].forEach((t, i) => pluck(c - 12, t, 0.26 + i * 0.08, 0.2, 1800)); }
   // The players
   kit(T) {
     const s = this.s, c = s.ctx, m = s.music, chord = m.now.chord, hz = (n) => 440 * 2 ** (n / 12);
@@ -24,7 +26,7 @@ export class Score {
       chord, hz, bend,
       pluck: (n, t, v, length = 0.7, bright) => m.pluck(n, { t: T + t, volume: v, length, bright, echo: false }), vibe: (n, t, v) => m.voice(m.vibes, n, { t: T + t, volume: v, echo: true }), key: (n, t, v, length = 0.2) => m.voice(m.piano, n, { t: T + t, volume: v, length, bright: 3600 }),
       pad: (notes, t, len, v) => notes.forEach((n) => { for (const d of [0.997, 1.004]) s.tone(hz(n) * d, { at: T + t, length: len, attack: len * 0.72, volume: v, type: 'triangle', echo: true }); }),
-      taiko: (t, v) => { s.tone(150, { at: T + t, to: 54, length: 0.42, volume: v, attack: 0.003 }); s.hiss(700, 120, { at: T + t, length: 0.12, volume: v * 0.5, type: 'lowpass' }); s.take('deep', { at: T + t, volume: v * 0.5, rate: 1.1, soft: 1500 }); },
+      taiko: (t, v) => { s.tone(150, { at: T + t, to: s.floor, length: 0.42, volume: v * 0.85, attack: 0.003 }); s.hiss(700, 120, { at: T + t, length: 0.12, volume: v * 0.5, type: 'lowpass' }); s.take('deep', { at: T + t, volume: v * 0.5, rate: 1.1, soft: 1500 }); },
       stick: (t, v) => s.take('wood', { at: T + t, volume: v, rate: 1.5, soft: 5200 }), take: (name, t, volume, rate = 1, soft = 4000) => s.take(name, { at: T + t, volume, rate, soft }),
       ride: (t, v, rate = 1) => m.play(m.ride, { t: T + t, volume: v, rate }), air: (from, to, t, length, volume, q = 0.8) => s.hiss(from, to, { at: T + t, length, volume, q }),
       boing: (t, v = 0.2, f = 170) => bend('triangle', [[0, f], [0.05, f * 2.6], [0.42, f * 1.5]], t, 0.44, v, { rate: 19, depth: 420, attack: 0.008 }), // a spring let go
@@ -32,7 +34,7 @@ export class Score {
     };
   }
 }
-const BED = 1, TAIL = 1.15;
+const BED = 1, TAIL = 1;
 
 const TUNES = {
   // Full Moon: a tiptoeing waltz, then a harp all the way up to the moon. Lands giddy, with birds round its head
@@ -65,8 +67,8 @@ const TUNES = {
   }],
   // Earth Bell: three great breaths, a tuba climbing with each, and a hum from under the ground. Then all the air comes out
   quake: [({ chord: [a, b, c], hz, bend, pluck, pad, taiko, air, take }) => {
-    [[0.1, a], [0.52, b], [0.94, c]].forEach(([t, n], i) => { air(300 + i * 90, 1500 + i * 500, t, 0.36, 0.3, 1.2); taiko(t + 0.16, 0.44 + i * 0.14); for (const d of [0, 7]) bend('sawtooth', [[0, hz(n - 24)], [0.3, hz(n - 24) * 1.01]], t + 0.14, 0.34, 0.045 + i * 0.012, { attack: 0.03 }); pluck(n - 24, t + 0.14, 0.6, 0.5, 700); pluck(n - 12, t + 0.28, 0.24, 0.2, 1500); take('squish', t + 0.18, 0.34, 0.7 - i * 0.1, 1600); bend('triangle', [[0, 420 + i * 160], [0.22, 760 + i * 220]], t + 0.12, 0.24, 0.05, { rate: 38, depth: 90 }); });
-    pad([a - 36, a - 24, c - 24, b - 24], 1.22, 0.55, 0.13); [1.36, 1.48, 1.58, 1.65, 1.7].forEach((t, i) => taiko(t, 0.2 + i * 0.05));
+    [[0.1, a], [0.52, b], [0.94, c]].forEach(([t, n], i) => { air(300 + i * 90, 1500 + i * 500, t, 0.36, 0.3, 1.2); taiko(t + 0.16, 0.44 + i * 0.14); for (const d of [0, 12]) bend('sawtooth', [[0, hz(n - 24 + d)], [0.3, hz(n - 24 + d) * 1.01]], t + 0.14, 0.34, 0.045 + i * 0.012, { attack: 0.03 }); pluck(n - 24, t + 0.14, 0.6, 0.5, 700); pluck(n - 12, t + 0.28, 0.24, 0.2, 1500); take('squish', t + 0.18, 0.34, 0.7 - i * 0.1, 1600); bend('triangle', [[0, 420 + i * 160], [0.22, 760 + i * 220]], t + 0.12, 0.24, 0.05, { rate: 38, depth: 90 }); });
+    pad([a - 24, c - 24, b - 12], 1.22, 0.55, 0.13); [1.36, 1.48, 1.58, 1.65, 1.7].forEach((t, i) => taiko(t, 0.2 + i * 0.05));
   }, ({ chord: [a, b, c], hz, bend, pluck, air, take, blob, taiko }) => {
     bend('sawtooth', [[0, 210], [0.2, 330], [0.46, 105]], 2.12, 0.5, 0.075, { rate: 33, depth: 700, square: true }); air(1900, 600, 2.12, 0.48, 0.12, 2); // a balloon let go
     take('pop', 2.67, 0.7, 0.8); blob(2.68, 0.34, true); [2.3, 2.5].forEach((t) => pluck(c - 24, t, 0.4, 0.2, 800)); taiko(2.68, 0.44); [a - 12, b - 12, c - 12, a].forEach((n) => pluck(n, 2.7, 0.2, 0.5)); pluck(a - 24, 2.7, 0.5, 0.6, 900);

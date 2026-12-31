@@ -3,11 +3,12 @@
 const { max, min, random } = Math;
 
 // Semitones from A (440), like the songs in music.js, so blows and finishing moves still land in the right chord
+// land: what the piano plays under a finishing move. The rest of these words are explained there
 export const DARK = [
-  { bass: -36, chord: [0, 3, 7], voice: [-12, -5, 3, 11], phrase: [0, 3, 7, 8, 11, 15] }, // A minor with a raised seventh: home, but wrong
-  { bass: -35, chord: [1, 5, 8], voice: [-11, -4, 1, 5], phrase: [1, 5, 8, 10, 13, 17] }, // B flat, a half step too high
-  { bass: -30, chord: [-6, -3, 0], voice: [-6, -3, 0, 3], phrase: [0, 3, 6, 9, 12, 15] }, // diminished: no floor to stand on
-  { bass: -29, chord: [-5, -1, 2], voice: [-10, -4, -1, 5], phrase: [2, 5, 8, 11, 14, 17] }, // E with a flat ninth, which pulls back home
+  { bass: -36, chord: [0, 3, 7], voice: [-12, -5, 3, 11], land: [-12, -5, 3], scale: [0, 3, 5, 7, 8, 11], strong: [0, 3, 7], home: true }, // A minor with a raised seventh: home, but wrong
+  { bass: -35, chord: [1, 5, 8], voice: [-11, -4, 1, 5], scale: [1, 3, 5, 8, 10], strong: [1, 5, 8] }, // B flat, a half step too high
+  { bass: -30, chord: [-6, -3, 0], voice: [-6, -3, 0, 3], scale: [0, 3, 6, 9, 11], strong: [0, 3, 6] }, // diminished: no floor to stand on
+  { bass: -29, chord: [-5, -1, 2], voice: [-10, -4, -1, 5], scale: [2, 5, 7, 8, 11], strong: [2, 7, 11] }, // E with a flat ninth, which pulls back home
 ];
 const BOX = [[0, 12, 15, 19, 23, 19, 15], [1, 13, 17, 20, 25, 20, 17], [0, 12, 15, 18, 21, 18, 15], [-1, 11, 14, 17, 20, 17, 14]]; // the music box: one bar to each chord
 const WHEN = [0, 3, 6, 8, 11, 14]; // a waltz that stumbles
@@ -18,7 +19,7 @@ export class Haunt {
   set(left, who) {
     const s = this.s, on = left !== null; if (on) { this.left = left; this.who = who ?? this.who; }
     if (on === this.on || !s.ctx) return; this.on = on; this.wait = 4;
-    const m = s.music; s.turn(); m.at = 0; m.bars = 0; m.step = 0; m.due = -9; s.beat = 0; s.next = max(s.next, s.ctx.currentTime + 0.1);
+    const m = s.music; s.turn(); m.clean = false; m.at = 0; m.bars = 0; m.step = 0; m.due = -9; s.beat = 0; s.next = max(s.next, s.ctx.currentTime + 0.1);
     if (!on && this.bus) { this.bus.gain.setTargetAtTime(0, s.ctx.currentTime, 0.25); this.bus = null; }
   }
   get rage() { return this.left < 0.5; }
@@ -28,10 +29,10 @@ export class Haunt {
 
   beat(i, t, hot) {
     const m = this.s.music, s = this.s, heart = (k, v) => { s.tone(78, { at: t + k, to: 36, length: 0.3, volume: v }); }, bar = i === 0;
+    if (!m.ahead) { if (bar && ++m.bars > 1 && (t - m.last > 1.2 || m.step === 0 || m.bars > 3)) m.advance(t); if (i % 4 === 0) m.tidy(t); }
     if (i % 8 === 0) { heart(0, 0.5); heart(this.pace * 0.75, 0.32); }
     if (this.left > 0 && this.rage && i % 8 === 4) { heart(0, 0.4); heart(this.pace * 0.75, 0.26); }
     if (m.ahead) return; // it holds its breath, and only the heart goes on
-    if (bar && ++m.bars > 1 && (t - m.last > 1.2 || m.step === 0 || m.bars > 3)) { m.advance(); m.bars = 1; }
     const { bass, voice } = m.here, hz = (n) => 440 * 2 ** (n / 12), len = this.pace * 17, low = bass < -33 ? bass + 12 : bass;
     if (bar) { // the drone swells and sinks once to a bar; its two halves beat against each other, and a tritone lies over it
       s.tone(hz(low), { at: t, length: len, attack: len * 0.45, volume: 0.24, type: 'triangle' }); s.tone(hz(low) * 1.008, { at: t, length: len, attack: len * 0.5, volume: 0.17, type: 'triangle' });
@@ -77,8 +78,8 @@ export class Haunt {
     if (e) this.ring(73, 0.16, 3); s.shook?.(0.4, { times: 3 });
   }
   hurt(big) { if (!big && (random() < 0.45 || !this.s.once('bosshurt', 0.9))) return; const e = this.eater ? 1.15 : 1; this.throat({ from: (big ? 190 : 140) * e, to: 72 * e, length: big ? 1.1 : 0.42, volume: big ? 0.5 : 0.3, mouth: [820, 1700], shut: [430, 950], rough: 34, attack: 0.03 }); if (this.eater) this.ring(147, big ? 0.1 : 0.04, 1); }
-  // Broken: a long fall, voices, and the box stops
-  perish() { const s = this.s; if (!s.ctx) return; const e = this.eater ? 1.1 : 1; this.throat({ from: 210 * e, to: 30, length: 3.4, volume: 0.6, mouth: [860, 1750], shut: [200, 480], rough: 29, attack: 0.06, last: true }); this.throat({ at: 0.18, from: 150 * e, to: 24, length: 3.6, volume: 0.4, mouth: [600, 1200], shut: [180, 420], rough: 17, pan: 0.5, last: true }); s.choir(3.4); this.ring(this.eater ? 73 : 55, 0.14, 4, 0.3); }
+  // Broken: a long fall, voices, and the box stops. The blow that did it rings out in a plain chord
+  perish() { const s = this.s; if (!s.ctx) return; s.music.clean = true; const e = this.eater ? 1.1 : 1; this.throat({ from: 210 * e, to: 30, length: 3.4, volume: 0.6, mouth: [860, 1750], shut: [200, 480], rough: 29, attack: 0.06, last: true }); this.throat({ at: 0.18, from: 150 * e, to: 24, length: 3.6, volume: 0.4, mouth: [600, 1200], shut: [180, 420], rough: 17, pan: 0.5, last: true }); s.choir(3.4); this.ring(this.eater ? 73 : 55, 0.14, 4, 0.3); }
   // Between blows it is never quite silent: a moan from one side, an empty stomach, old wood, a hum
   lurk(dt) {
     if (!this.on || this.left <= 0 || (this.wait -= dt) > 0) return; this.wait = (this.rage ? 3 : 4.5) + random() * 3; const s = this.s, side = random() < 0.5 ? -0.7 : 0.7, k = Math.floor(random() * 4), t = s.ctx.currentTime; if (k === this.was) return; this.was = k;

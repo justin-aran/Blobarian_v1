@@ -12,7 +12,7 @@ export class Drop {
     this.loud = c.createGain(); this.loud.connect(cap).connect(c.destination); this.mute(sound.muted, true);
     this.bend = new Float32Array(1025).map((_, i) => Math.tanh((i / 512 - 1) * 2.4) / Math.tanh(2.4)); // gives the bass overtones, so small speakers carry it too
   }
-  mute(off, now) { for (const [g, v] of [[this.loud, 0.73], [this.past, 0.7]]) if (now) g.gain.value = off ? 0 : v; else g.gain.setTargetAtTime(off ? 0 : v, this.c.currentTime, 0.05); }
+  mute(off, now) { for (const [g, v] of [[this.loud, 0.64], [this.past, 0.7]]) if (now) g.gain.value = off ? 0 : v; else g.gain.setTargetAtTime(off ? 0 : v, this.c.currentTime, 0.05); }
   // Silence for this long. If no blow comes, the world's own sounds return by themselves
   hush(secs) {
     const t = this.c.currentTime, g = this.air.gain; g.cancelScheduledValues(t); g.setTargetAtTime(0.03, t, 0.022); g.setTargetAtTime(1, t + secs + 0.12, 0.25); this.until = t + secs + 0.12;
@@ -25,8 +25,8 @@ export class Drop {
     // The snap: a click, a spit of air, and thin steel ringing for an instant
     this.air_(top, t, 0.035, 0.9, 'highpass', 2600, 5200); this.air_(top, t + 0.006, 0.16, 0.42, 'bandpass', 6800, 1500); this.air_(top, t - min(wait, 0.07), min(wait, 0.07) + 0.01, 0.10, 'highpass', 3000, 8000, true);
     for (const [f, v] of [[2140, 0.10], [3370, 0.08], [4910, 0.05], [6730, 0.03]]) this.note(top, 'triangle', t, 0.2, v, (o) => o.setValueAtTime(f, t));
-    // The drop: falls in a quarter of a second, then sinks slowly on the chord's own floor
-    const fall = (o, k) => { o.setValueAtTime(165 * k, t); o.exponentialRampToValueAtTime(64 * k, t + 0.09); o.exponentialRampToValueAtTime(rest * k, t + 0.26); o.linearRampToValueAtTime(rest * k * 0.94, t + 0.3 + hold); };
+    // The drop: falls in a quarter of a second, then rests on the chord's own floor
+    const fall = (o, k) => { o.setValueAtTime(165 * k, t); o.exponentialRampToValueAtTime(64 * k, t + 0.09); o.exponentialRampToValueAtTime(rest * k, t + 0.26); }; // and stays on it
     this.note(body, 'sine', t, 0.42 + hold, 0.62 + size * 0.2, (o) => fall(o, 1), 0.3 + hold * 0.45); this.note(body, 'sine', t, 0.3 + hold * 0.8, 0.15, (o) => fall(o, 2.004), 0.2 + hold * 0.3); this.note(all, 'triangle', t, 0.34 + hold, 0.085, (o) => fall(o, 3), 0.3 + hold * 0.4); // the part of the bass that a phone or laptop can play
     this.note(all, 'triangle', t, 0.15, 0.4, (o) => { o.setValueAtTime(260, t); o.exponentialRampToValueAtTime(70, t + 0.1); }); // the knuckle of it
     // The crash on top, splinters of it scattering, and the whole blow coming back from far away

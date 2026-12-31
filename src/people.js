@@ -187,10 +187,10 @@ export class Person {
       this.staff = add(this.root, lathe([[0.001, 1.85], [0.022, 1.8], [0.016, 1.2], [0.018, 0.4], [0.012, 0]], 1, 9), wood, 0.4, 0, 0.24);
     }
 
-    if (lite) fuse(this.root, [this.staff, this.hang, this.beard, look.sword ? [...this.legs.map((l) => l.foot), ...this.arms.flatMap((a) => a.fingers)] : null]);
+    fuse(this.root, [this.staff, this.hang, this.beard, look.sword ? [...this.legs.map((l) => l.foot), ...this.arms.flatMap((a) => a.fingers)] : null]);
     this.root.traverse((o) => o.layers.enable(1)); // casts shadows
     this.ribbons.forEach((r) => r.mesh.layers.enable(1));
-    if (lite) { const all = this.gather(); weld(this.root); this.paints = [...new Set(all)]; }
+    { const all = this.gather(); weld(this.root); this.paints = [...new Set(all)]; }
     this.root.scale.set((look.tall ?? 1) * (look.slim ?? 1), look.tall ?? 1, (look.tall ?? 1) * (look.slim ?? 1));
     scene.add(this.root);
     if (this.trail) { this.ribbons.push(this.trail); scene.add(this.trail.mesh); } // comes and goes with the ribbons, but casts no shadow

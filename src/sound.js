@@ -76,7 +76,7 @@ export class Sound {
   }
   // A skill can be used again: two soft rising notes, four for the swordsman
   ready(big) { const t = this.ctx?.currentTime; if (t === undefined) return; for (let i = 0; i < (big ? 4 : 2); i++) this.tone(this.key(i + (big ? 0 : 1), 1), { at: t + i * 0.09, type: 'triangle', length: 0.4, volume: 0.05, echo: true }); }
-  notch(k) { const n = Math.round(k * 10); if (n === this.notched) return; this.notched = n; if (this.once('notch', 0.04)) this.music.pluck([0, 3, 5, 7, 10][((n % 5) + 5) % 5] + 12 * Math.floor(n / 10), { volume: 0.1, length: 0.4 }); }
+  notch(k) { const n = Math.round(k * 10); if (n === this.notched) return; this.notched = n; if (this.once('notch', 0.04)) this.music.pluck(this.music.now.chord[((n % 3) + 3) % 3] + 12 * Math.floor(n / 10), { volume: 0.1, length: 0.4 }); }
   unroll() { this.hiss(1400, 2600, { length: 0.4, volume: 0.08, q: 0.8 }); const t = this.ctx?.currentTime; for (let i = 0; i < 3; i++) { this.take('wood', { volume: 0.2, soft: 2400, at: t + 0.45 + i * 0.22 }); this.tone(this.key(i, 1), { at: t + 0.45 + i * 0.22, type: 'triangle', length: 0.4, volume: 0.06, echo: true }); } }
   // An upgrade is taken: it is snatched up, stamped, and rings out
   chosen() {
@@ -106,12 +106,15 @@ export class Sound {
     return this.muted;
   }
 
-  // The harmony is about to move: what was still ringing dies away, echo and all, so two chords never blur together
-  turn() {
-    const c = this.ctx, t = c.currentTime, bus = (into) => { const g = c.createGain(); g.connect(into); return g; };
-    for (const g of this.buses ?? []) { g.gain.setValueAtTime(1, t); g.gain.setTargetAtTime(0, t, 0.05); }
-    if (this.buses) for (const [p, v] of [[this.back.gain, 0.36], [this.wet.gain, 0.3]]) { p.cancelScheduledValues(t); p.setTargetAtTime(0, t, 0.03); p.setTargetAtTime(v, t + 0.37, 0.01); }
-    this.buses = [this.to, this.send, this.bandTo, this.bandEcho] = [bus(this.out), bus(this.echo), bus(this.band), bus(this.bandSend)];
+  hurry(now) { const { old, t } = this.going; if (t > now) for (const g of old) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, 0.03); } } // you struck just before the band changed chord: the old one leaves at once
+  // The harmony is about to move, now or at time `at`: what was still ringing dies away, echo and all, so two chords never blur together.
+  // all: false when the band moves on by itself. Then only the band and your tune fade, and chimes that are still playing keep going
+  turn(at = 0, all = true) {
+    const c = this.ctx, t = Math.max(c.currentTime, at), bus = (into) => { const g = c.createGain(); g.connect(into); return g; }, old = [this.tune, this.tuneEcho, this.bandTo, this.bandEcho, ...(all ? [this.mine, this.mineEcho] : [])].filter(Boolean), beat = this.haunt.on ? this.haunt.pace * 2 : this.beatLength * 2, lap = this.haunt.on ? (beat > 0.5 ? beat / 2 : beat) : beat > 0.42 ? (beat * 2) / 3 : beat; // the echo comes back on the beat
+    for (const g of old) { g.gain.setValueAtTime(1, t); g.gain.setTargetAtTime(0, t, 0.05); }
+    if (old.length) { for (const [p, v] of [[this.back.gain, 0.36], [this.wet.gain, 0.3]]) { p.cancelScheduledValues(c.currentTime); p.setTargetAtTime(0, t, 0.03); p.setTargetAtTime(v, t + lap, 0.01); } this.echo.delayTime.cancelScheduledValues(c.currentTime); this.echo.delayTime.setValueAtTime(lap, t + 0.15); setTimeout(() => old.forEach((g) => g.disconnect()), (t - c.currentTime) * 1000 + 700); }
+    this.going = { old, t }; if (all) [this.mine, this.mineEcho] = [bus(this.out), bus(this.echo)];
+    [this.tune, this.tuneEcho, this.bandTo, this.bandEcho] = [bus(this.out), bus(this.echo), bus(this.band), bus(this.bandSend)]; this.to = this.mine; this.send = this.mineEcho;
   }
   tone(freq, { type = 'sine', to = freq, at = 0, attack = 0.005, length = 0.3, volume = 0.2, echo = false } = {}) {
     if (!this.ctx) return;
@@ -132,7 +135,7 @@ export class Sound {
 
   // Every pitched fight sound is taken from the chord the song is on, or about to land on, so it agrees with the notes your blows play
   key(n, octave = 0) { return 440 * 2 ** (this.music.now.chord[n % 3] / 12 + octave); }
-  get floor() { return 440 * 2 ** ((this.music.now.bass + (this.music.now.bass < -34 ? 12 : 0)) / 12 - 1); } // the chord's root, as low as a drum
+  get floor() { const b = this.music.now.bass; return 440 * 2 ** ((b + (b < -29 ? 12 : 0)) / 12 - 1); } // the chord's root, as low as a drum: 41 to 78 Hz
   near(f) { const s = 12 * Math.log2(f / 440); return f * 2 ** (this.music.now.chord.map((n) => ((((n - s) % 12) + 18) % 12) - 6).reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)) / 12); } // the closest note of the chord
   // Struck by five foes at once, a sound still plays once
   once(k, gap = 0.05) { if (!this.ctx) return false; const t = this.ctx.currentTime, was = (this.heard ??= {})[k] ?? -9; if (t - was < gap) return false; this.heard[k] = t; return true; }
@@ -147,7 +150,7 @@ export class Sound {
   bloom() { const t = this.ctx?.currentTime; for (let i = 0; i < 6; i++) this.breath(this.key(i, 1 + Math.floor(i / 3)), { at: t + 0.05 + i * 0.05, length: 0.55, volume: 0.42 }); } // a finishing move shimmers in its own chord
   fell() { if (!this.once('fell', 0.09)) return; this.breath(this.key(2, 1), { length: 0.4, volume: 0.25 }); this.steps([this.key(2), this.key(1), this.key(0)], 0.07, { length: 0.22, volume: 0.045, attack: 0.015, echo: true }); this.take('pop', { volume: 0.2, rate: 0.8 }); }
   banish() { this.steps([this.key(0), this.key(1), this.key(2), this.key(0, 1)], 0.07, { length: 0.35, volume: 0.05, attack: 0.015, echo: true }); }
-  hurt() { this.tone(this.floor * 3, { to: this.floor, length: 0.28, volume: 0.36, type: 'triangle', attack: 0.012 }); this.hiss(600, 180, { length: 0.2, volume: 0.22 }); }
+  hurt() { this.tone(this.near(this.floor * 3), { to: this.floor, length: 0.28, volume: 0.36, type: 'triangle', attack: 0.012 }); this.hiss(600, 180, { length: 0.2, volume: 0.22 }); }
   dash() { this.hiss(400, 1900, { length: 0.26, volume: 0.17, q: 0.7 }); this.breath(this.key(2), { length: 0.24, volume: 0.22 }); }
   // A round, wet blob: the pitch sinks as it flattens and swells as it fills out again. up: letting go of the ground instead of meeting it
   blob(volume = 0.2, up = false, at = 0) {
@@ -178,7 +181,7 @@ export class Sound {
     this.shook?.(0.3, { times: 2 }); this.shook?.(0.42, { wait: 1.05, times: 3 }); const c = this.ctx; if (!c || c.state !== 'running') return; const t = c.currentTime + 0.02, all = (this.warning = c.createGain()), keep = [this.to, this.send, this.aside], far = c.createGain(); this.warned = t; all.gain.value = 1.25; all.connect(this.out); far.gain.value = 0.9; all.connect(far).connect(this.echo);
     const horn = (at, len, v, notes) => { const lp = c.createBiquadFilter(), g = c.createGain(); lp.type = 'lowpass'; lp.Q.value = 1.2; lp.frequency.setValueAtTime(260, at); lp.frequency.exponentialRampToValueAtTime(1500, at + len * 0.45); lp.frequency.exponentialRampToValueAtTime(320, at + len); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + 0.13); g.gain.setValueAtTime(v, at + len * 0.62); g.gain.exponentialRampToValueAtTime(0.0001, at + len); lp.connect(g).connect(all);
       for (const [f, k] of notes) for (const d of [0.996, 1.005]) { const o = c.createOscillator(), q = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * d * 0.94, at); o.frequency.exponentialRampToValueAtTime(f * d, at + 0.16); q.gain.value = k; o.connect(q).connect(lp); o.start(at); o.stop(at + len + 0.05); } };
-    const f = this.near(110); horn(t, 0.95, 0.2, [[f, 0.6], [f * 2, 0.3]]); horn(t + 1.05, 2, 0.25, [[f * 1.5, 0.6], [f, 0.4], [f * 3, 0.16], [f * 1.5 * 1.055, 0.1]]);
+    const f = this.near(110), up = this.near(f * 1.5); horn(t, 0.95, 0.2, [[f, 0.6], [f * 2, 0.3]]); horn(t + 1.05, 2, 0.25, [[up, 0.6], [f, 0.4], [up * 2, 0.16], [up * 1.055, 0.1]]);
     this.to = this.aside = all; this.send = far; for (const [at, v] of [[0, 0.5], [0.17, 0.3], [0.86, 0.5], [1.03, 0.34], [1.6, 0.46], [1.76, 0.34], [2.16, 0.44], [2.31, 0.36], [2.62, 0.4], [2.75, 0.36], [2.98, 0.34], [3.1, 0.3], [3.3, 0.22]]) { this.tone(92, { at: t + at, to: 40, length: 0.3, volume: v }); this.take('wood', { at: t + at + 0.02, volume: v * 0.3, rate: 0.55, soft: 1500 }); }
     this.hiss(220, 1700, { at: t, length: 3.7, volume: 0.13, q: 0.6 }); for (let i = 0; i < 9; i++) this.take('wood', { at: t + 1.5 + i * 0.17 + Math.random() * 0.05, volume: 0.07 + i * 0.012, rate: 1.7 + Math.random() * 0.4, soft: 4200 }); [this.to, this.send, this.aside] = keep;
   }
@@ -195,10 +198,10 @@ export class Sound {
   // Voices under the name, dying away
   choir(length = 2.2) { const f = this.floor * 2; for (const [k, v] of [[1, 0.1], [1.5, 0.07], [2.12, 0.035], [3, 0.03]]) for (const d of [0.994, 1.007]) this.tone(f * k * d, { length, attack: 0.25, volume: v, type: 'triangle', echo: true }); }
   // A finishing move without a scene still lands with weight: a thud, a ring of air, and a short answer from the hills
-  smack() { if (!this.once('smack', 0.2)) return; const t = this.ctx.currentTime; for (const [w, k] of [[0, 1], [0.24, 0.4], [0.48, 0.17]]) { this.tone(130, { at: t + w, to: this.floor, length: 0.42, volume: 0.5 * k, attack: 0.004 }); this.tone(260, { at: t + w, to: 90, length: 0.16, volume: 0.2 * k, type: 'triangle' }); this.hiss(1800, 200, { at: t + w, length: 0.26, volume: 0.24 * k, q: 0.6 }); } this.music.play(this.music.ride, { t, volume: 0.12, rate: 0.75 }); this.shook?.(0.36, { times: 3, gap: 0.24, fall: 0.5 }); }
+  smack() { if (!this.once('smack', 0.2)) return; const t = this.ctx.currentTime; for (const [w, k] of [[0, 1], [0.24, 0.4], [0.48, 0.17]]) { this.tone(130, { at: t + w, to: this.floor, length: 0.42, volume: 0.5 * k, attack: 0.004 }); this.tone(260, { at: t + w, to: this.floor * 2, length: 0.16, volume: 0.2 * k, type: 'triangle' }); this.hiss(1800, 200, { at: t + w, length: 0.26, volume: 0.24 * k, q: 0.6 }); } this.music.play(this.music.ride, { t, volume: 0.12, rate: 0.75 }); this.shook?.(0.36, { times: 3, gap: 0.24, fall: 0.5 }); }
   glint(gold) { if (gold) { this.tone(this.key(0, 2), { length: 0.3, volume: 0.09, type: 'triangle', echo: true }); this.tone(this.key(2, 2), { length: 0.2, volume: 0.05 }); } else { const f = this.key(0, -1); this.tone(f, { length: 0.4, volume: 0.13, type: 'sawtooth' }); this.tone(f * 1.03, { length: 0.4, volume: 0.09, type: 'sawtooth' }); } } // red growls: the same note, beating against itself
   clang() { this.take('wood', { volume: 0.5 }); for (const f of [this.key(0, 1), this.key(2, 1)]) this.tone(f, { length: 0.16, volume: 0.025, type: 'triangle' }); }
-  thump(big) { if (!this.once('thump')) return; this.take('deep', { volume: big ? 0.33 : 0.24, rate: big ? 0.8 : 1, soft: 1600 }); this.tone(this.floor * (big ? 2 : 3), { to: this.floor, length: big ? 0.45 : 0.22, volume: big ? 0.28 : 0.18, attack: 0.008 }); this.hiss(1200, 200, { length: 0.16, volume: 0.1 }); }
+  thump(big) { if (!this.once('thump')) return; this.take('deep', { volume: big ? 0.33 : 0.24, rate: big ? 0.8 : 1, soft: 1600 }); this.tone(big ? this.floor * 2 : this.near(this.floor * 3), { to: this.floor, length: big ? 0.45 : 0.22, volume: big ? 0.28 : 0.18, attack: 0.008 }); this.hiss(1200, 200, { length: 0.16, volume: 0.1 }); }
   bite() { this.take('pop', { volume: 0.6 }); this.take('bubble', { volume: 0.3, at: this.ctx?.currentTime + 0.09 }); this.steps([this.key(0, -1), this.key(0)], 0.05, { length: 0.12, volume: 0.1, attack: 0.01 }); this.music.eaten(); }
   // A finishing blow: the world falls silent for `secs`, then a blade snaps and the bass drops (drop.js)
   hush(secs = 0.3) { if (this.ctx?.state === 'running') this.deep.hush(secs); }
@@ -223,7 +226,7 @@ export class Sound {
     this.duck(this.score.on ? 0.03 : c.currentTime < this.quietTill ? 0.12 : c.currentTime - this.warned < 3.4 ? (dark ? 0.55 : 0.3) : !fighting ? 1 : this.music.ahead ? (dark ? 0.4 : 0.15) : c.currentTime - this.music.last < 1.5 ? (dark ? 0.6 : 0.25) : dark ? 0.95 : 0.45);
     if (this.next < c.currentTime - 0.5) this.next = c.currentTime + 0.05;
     while (this.next < c.currentTime + 0.12) {
-      const i = this.beat++ % 16, { to, send } = this; this.to = this.bandTo; this.send = this.bandEcho; this.music.beat(i, this.next, this.tension); this.to = to; this.send = send;
+      const i = this.beat++ % 16; this.to = this.bandTo; this.send = this.bandEcho; this.music.beat(i, this.next, this.tension); this.to = this.mine; this.send = this.mineEcho;
       this.next += dark ? this.haunt.pace : (this.beatLength * (i % 2 ? 2 : 4)) / 3;
     }
   }

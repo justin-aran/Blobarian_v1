@@ -26,6 +26,8 @@ const trio = (n) => `<div class="trio">${[0, 1, 2].map((i) => star(i < n).replac
 
 // The badges of everything the slime has grown, for the end card
 const chips = (taken) => BOONS.filter((b) => taken[b.id]).map((b, i) => `<span role="img" aria-label="${b.name}" title="${b.name}" style="--c:${LOOKS[b.id].c};--i:${i}">${LOOKS[b.id].icon}${taken[b.id] > 1 ? `<b>${taken[b.id]}</b>` : ''}</span>`).join('');
+// Writes only what is new: every rewrite makes the browser look over the whole page again
+const put = (e, k, x) => { const was = (e.put_ ??= {}); if (was[k] !== x) e.style[k] = was[k] = x; };
 export class UI {
   constructor() {
     const root = (this.root = document.getElementById('ui'));
@@ -152,7 +154,7 @@ export class UI {
     this.set('gates', `${stage}${phase}`, () => this.gates.forEach((g, i) => g.classList.toggle('lit', i < stage || (i === stage && ['open', 'boon', 'won'].includes(phase)))));
     this.slots.forEach((e, i) => { const s = game.slots[i]; this.set('slot' + i, s ? s.f + s.n : '', () => { const had = e.classList.contains('on'); e.classList.toggle('on', !!s); if (s) this.pop(e); else if (had) this.used(e); e.querySelector('.sym').innerHTML = SKILLS[s?.f ?? 'empty']; e.querySelector('.tag').textContent = s ? FLAVOURS[s.f].name + (s.n > 1 ? ` ×${s.n}` : '') : ''; e.style.setProperty('--c', s ? FLAVOURS[s.f].colour : 'transparent'); e.style.setProperty('--d', s ? FLAVOURS[s.f].deep : '#2b1a30'); }); });
     { const w = this.$('#ward'), held = game.guard.t > 0; this.set('ward', held, (on) => { const had = w.className === 'on'; w.className = on ? 'on' : had ? 'off' : ''; this.$('#old').classList.toggle('held', on); if (on) w.style.setProperty('--c', FLAVOURS[game.guard.f]?.colour ?? '#3fa89e'); }); }
-    { const g = game.guard, on = g.t > 0, k = on ? g.t / st.shelterFor : 1 - g.wait / st.shelterWait; set('shelter', k); this.fill.shelter.style.transform = `scaleY(${k})`; this.skill('#s-guard', on ? 'busy' : game.canShelter ? 'ready' : 'wait');
+    { const g = game.guard, on = g.t > 0, k = on ? g.t / st.shelterFor : 1 - g.wait / st.shelterWait; set('shelter', k); put(this.fill.shelter, 'transform', `scaleY(${(+k).toFixed(3)})`); this.skill('#s-guard', on ? 'busy' : game.canShelter ? 'ready' : 'wait');
       const meal = game.canShelter ? game.meal : null; this.set('share', meal ?? '', (f) => { this.$('#s-guard .tag').textContent = f ? `Share ${FLAVOURS[f].name}` : 'Shelter'; this.$('#s-guard').style.setProperty('--c', f ? FLAVOURS[f].colour : '#3fa89e'); this.$('#s-guard').style.setProperty('--d', f ? FLAVOURS[f].deep : '#155a5c'); this.$('#s-guard').classList.toggle('share', !!f); if (f) this.pop(this.$('#s-guard')); }); }
     this.set('form', `${st.formOpen}${Math.round(st.form)}${game.hero.human}`, () => { this.$('#s-form').style.display = st.formOpen ? '' : 'none'; this.skill('#s-form', game.hero.human ? 'busy' : st.formOpen && st.form >= 100 ? 'ready' : 'wait'); this.fill.form.style.transform = `scaleY(${st.form / 100})`; });
     // The chain so far, and where each button would take it
@@ -202,7 +204,7 @@ export class UI {
     hide(box, !s);
     if (s) { at(s.position, 1.9 * s.def.size); box.style.translate = `${(v.x + 1) * W / 2}px ${Math.max(150, (1 - v.y) * H / 2)}px`; }
     const f = game.target, foe = (this.foe_ ??= this.$('#foe')), see = f && f.alive && !f.def.boss && !game.cine; this.set('foe', !!see, (y) => { foe.hidden = !y; });
-    if (see) { at(f.position, 2.0 * f.def.size); foe.style.transform = `translate(${(v.x + 1) * W / 2 - 40}px, ${(1 - v.y) * H / 2}px)`; this.fill.foe.style.transform = `scaleX(${Math.max(0, f.hp / f.max)})`; hide(this.fill.guard.parentNode, !f.def.poise); this.fill.guard.style.transform = `scaleX(${f.state === 'open' ? 0 : Math.max(0, f.poise / (f.def.poise || 1))})`; }
+    if (see) { at(f.position, 2.0 * f.def.size); put(foe, 'transform', `translate(${((v.x + 1) * W / 2 - 40).toFixed(1)}px, ${((1 - v.y) * H / 2).toFixed(1)}px)`); put(this.fill.foe, 'transform', `scaleX(${Math.max(0, f.hp / f.max).toFixed(3)})`); hide(this.fill.guard.parentNode, !f.def.poise); put(this.fill.guard, 'transform', `scaleX(${(f.state === 'open' ? 0 : Math.max(0, f.poise / (f.def.poise || 1))).toFixed(3)})`); }
     const cry = (this.cry ??= this.$('#react')); if (!cry.hidden) { at(game.hero.position, 2.1); cry.style.translate = `${(v.x + 1) * W / 2}px ${Math.max(170, (1 - v.y) * H / 2)}px`; }
     let i = 0;
     const point = (p, old) => {
@@ -212,7 +214,7 @@ export class UI {
       let x = behind ? -v.x : v.x, y = behind ? -Math.abs(v.y) - 0.3 : v.y;
       const k = Math.min(0.9 / Math.max(Math.abs(x), 1e-3), 0.72 / Math.max(Math.abs(y), 1e-3)); x *= k; y *= k;
       const e = this.arrows[i++]; hide(e, false); e.classList.toggle('old', !!old);
-      e.style.translate = `${(x + 1) * W / 2}px ${(1 - y) * H / 2}px`; e.style.rotate = `${Math.atan2(-y * H, x * W)}rad`;
+      put(e, 'transform', `translate(${((x + 1) * W / 2).toFixed(1)}px, ${((1 - y) * H / 2).toFixed(1)}px) rotate(${Math.atan2(-y * H, x * W).toFixed(2)}rad)`);
     };
     if (game.phase === 'ward' || game.phase === 'walk') point(game.traveller.position, true);
     if (game.phase === 'ward' || game.phase === 'walk') for (const q of game.spirits) if (q.alive) point(q.position);

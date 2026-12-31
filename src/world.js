@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { glsl, shared, toon, groundHeight, depthAt, setLand, NEAR_TILE, MAX_SHADOWS } from './paint.js';
+import { glsl, RICE, shared, toon, groundHeight, depthAt, setLand, NEAR_TILE, MAX_SHADOWS } from './paint.js';
 import { makeNature } from './nature.js';
 import { seeded } from './rand.js';
 import { makeRain, makeWater, waterPaint } from './terraces.js';
@@ -119,9 +119,8 @@ function makeSky(land) {
 
 // One palette for blades and ground so distant blades melt into the ground.
 const grassColour = /* glsl */ `
-  ${lite ? `vec3 grassTone(float patch_, float t, float lit) {
-    float tone = floor(patch_ * 5.0) / 4.0 - 0.45;` : `vec3 grassColour(vec2 p, float t, float lit) {
-    float tone = floor(fbm(p * vec2(0.5, 0.7)) * 5.0) / 4.0 - 0.45; // flat patches of pigment`}
+  vec3 grassTone(float patch_, float t, float lit) {
+    float tone = floor(patch_ * 5.0) / 4.0 - 0.45; // flat patches of pigment
     vec3 dark = mix(vec3(0.055, 0.21, 0.15), vec3(0.17, 0.46, 0.24), t);
     vec3 light = mix(vec3(0.19, 0.50, 0.19), vec3(0.79, 0.94, 0.33), smoothstep(0.0, 0.8, t));
     if (uLand > 0.5) { dark = mix(vec3(0.05, 0.20, 0.23), vec3(0.13, 0.40, 0.36), t); light = mix(vec3(0.17, 0.44, 0.32), vec3(0.76, 0.86, 0.42), smoothstep(0.0, 0.85, t)); }
@@ -162,9 +161,8 @@ function makeGround(land, near) {
         vec2 rel = vW.xz - cameraPosition.xz;
         float dist = length(rel);
         float t = 0.18 + noise(vW.xz * vec2(7.0, 3.0)) * 0.22 + smoothstep(12.0, 60.0, dist) * 0.45;
-        ${lite ? `vec4 on_ = sheet(vW.xz); float sun_ = on_.x * charShadow(vec3(vW.x, max(vW.y, uWater) + 0.12, vW.z));
-        vec3 col = grassTone(on_.y, t, sun_);` : `float sun_ = sunMask(vW.xz);
-        vec3 col = grassColour(vW.xz, t, sun_);`}
+        vec4 on_ = sheet(vW.xz); float sun_ = on_.x * charShadow(vec3(vW.x, max(vW.y, uWater) + 0.12, vW.z));
+        vec3 col = grassTone(on_.y, t, sun_);
         ${land ? `// Wet banks, flooded steps and a path of flat stones
         float paddy, y = terraces(vW.xz, paddy), e_ = 0.3, dry; vec2 slope = vec2(terraces(vW.xz + vec2(e_, 0.0), dry), terraces(vW.xz + vec2(0.0, e_), dry)) - y; float steep = length(slope) / e_;
         float dab_ = noise(vW.xz * vec2(3.0, 5.0) + y * 6.0), face = dot(-slope, normalize(uSun.xz)) / e_;
@@ -176,7 +174,7 @@ function makeGround(land, near) {
         col = mix(col, mix(vec3(0.20, 0.19, 0.27), vec3(0.62, 0.46, 0.42), sun_ * (0.7 + 0.3 * dab_)), smoothstep(1.5, 1.0, abs(u_) + (dab_ - 0.5) * 0.5) * smoothstep(0.5, 0.3, steep));
         col = mix(col, mix(vec3(0.34, 0.36, 0.50), vec3(0.98, 0.84, 0.74), sun_) * (0.86 + 0.2 * step(0.5, dab_) - 0.22 * smoothstep(0.8, 0.98, stone)), step(stone, 1.0));` : ''}
         // Trodden earth: flat ochre dabs with a few pale pebbles
-        float path = ${land ? '0.0' : lite ? 'on_.z' : 'pathMask(vW.xz)'};
+        float path = ${land ? '0.0' : 'on_.z'};
         if (path > 0.0) {
           float lit = sun_, dab = floor(fbm(vW.xz * vec2(2.6, 1.7)) * 6.0) / 6.0;
           vec3 earth = mix(vec3(0.36, 0.30, 0.34), vec3(0.98, 0.83, 0.57), lit) * (0.80 + 0.42 * dab);
@@ -243,14 +241,14 @@ function makeGrass({ count, tile, segments, near, seed, width, cut }) {
         float rice = 0.0;
         if (uLand > 0.5) { // rice stands in rows in the flooded fields, with open water left between
           float paddy; terraces(p, paddy); vec2 cell = floor(p / RICE) * RICE + RICE * 0.5; float open; terraces(cell, open);
-          if (paddy > 0.05) { if (min(paddy, open) < 0.9 || noise(cell * 0.085 + 11.0) < 0.47) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec3(0.0); return; } p = cell + (aRnd.xw - 0.5) * RICE * 0.3; rice = 1.0; }
+          if (paddy > 0.05) { if (min(paddy, open) < 0.9 || noise(cell * 0.085 + ${RICE}) < 0.47) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec3(0.0); return; } p = cell + (aRnd.xw - 0.5) * RICE * 0.3; rice = 1.0; }
         }
         rel = p - cameraPosition.xz;
         float dist = length(p - uHero.xz);
         float t = position.y;
 
-        ${lite ? 'vec4 on_ = sheet(p); float high = terrainHeight(p);' : ''}
-        float tuft = smoothstep(0.42, 0.72, ${lite ? 'on_.w' : 'noise(p * 0.23 + 5.0)'});
+        vec4 on_ = sheet(p); float high = terrainHeight(p);
+        float tuft = smoothstep(0.42, 0.72, on_.w);
         float strand = step(0.96, aRnd.z);
         float h = mix(0.17, 0.40, aRnd.x) * (0.7 + tuft * 1.5);
         float w = WIDTH * mix(0.65, 1.25, aRnd.y);
@@ -265,13 +263,13 @@ function makeGrass({ count, tile, segments, near, seed, width, cut }) {
           h *= smoothstep(13.0, 19.0, dist + aRnd.w * 3.0) * smoothstep(TILE * 0.5, TILE * 0.38, dist) * 1.1;
           w *= mix(1.0, 3.0, strand);
         #endif
-        h *= 1.0 - smoothstep(0.15, 0.62, ${lite ? 'on_.z' : 'pathMask(p)'});
+        h *= 1.0 - smoothstep(0.15, 0.62, on_.z);
         h *= mix(0.42, 1.0, smoothstep(0.7, 2.1, dist));
         // Some strands carry a heavy seed head
         float seed_ = strand * step(0.45, aRnd.y) * smoothstep(0.62, 0.78, t) * smoothstep(1.0, 0.92, t);
         w *= 1.0 + seed_ * 3.2;
         // Keep blades out of the lens.
-        h *= smoothstep(0.6, 3.6, length(vec3(p.x, ${lite ? 'high' : 'terrainHeight(p)'} + 0.4, p.y) - cameraPosition));
+        h *= smoothstep(0.6, 3.6, length(vec3(p.x, high + 0.4, p.y) - cameraPosition));
 
         if (h < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vCol = vec3(0.0); return; }
 
@@ -285,16 +283,16 @@ function makeGrass({ count, tile, segments, near, seed, width, cut }) {
         vec2 lean = dir * mix(0.3, 0.85, strand) + vec2(0.55, 0.22) * (gust * 0.85 - 0.15 + flutter);
 
         vec2 away = p - uHero.xz;
-        float press = smoothstep(0.75, 0.12, length(away)) * step(abs(uHero.y - ${lite ? 'high' : 'terrainHeight(p)'}), 0.5);
+        float press = smoothstep(0.75, 0.12, length(away)) * step(abs(uHero.y - high), 0.5);
         lean += normalize(away + 0.001) * press * 1.5;
 
         float drop = dot(lean, lean) * 0.32 + press * 0.3;
-        vec3 pos = vec3(p.x, ${lite ? 'high' : 'terrainHeight(p)'} - 0.02, p.y);
+        vec3 pos = vec3(p.x, high - 0.02, p.y);
         pos.xz += side * position.x * w * (1.0 - t * 0.55) * step(0.01, h) + lean * h * t * t;
         pos.y += h * t * max(1.0 - drop * t, 0.15);
 
-        float lit = ${lite ? 'lightOn(on_.x, p, high)' : 'sunMask(p)'};
-        vCol = ${lite ? 'grassTone(on_.y' : 'grassColour(p'}, clamp(t * (0.8 + aRnd.y * 0.4), 0.0, 1.0), lit);
+        float lit = lightOn(on_.x, p, high);
+        vCol = grassTone(on_.y, clamp(t * (0.8 + aRnd.y * 0.4), 0.0, 1.0), lit);
         if (rice > 0.5) vCol = mix(vCol, mix(vec3(0.16, 0.46, 0.42), vec3(0.74, 0.90, 0.40), lit), 0.45 + 0.4 * t);
         vCol = mix(vCol, mix(vec3(0.42, 0.72, 0.28), vec3(0.90, 1.0, 0.45), lit), strand * t * 0.75);
         vCol = mix(vCol, mix(vec3(0.62, 0.55, 0.42), vec3(1.0, 0.90, 0.60), lit), seed_ * 0.9);
@@ -461,7 +459,7 @@ export function makeWorld(scene, level) {
   if (land) group.add(water, makeRain());
   grass.push(makeGrass({ count: Math.round((land ? 60000 : 95000) * THIN), tile: NEAR_TILE, segments: lite ? 2 : land ? 5 : 7, near: true, seed: 1, width: 0.021 * WIDE, cut: cut.tex }));
   grass.push(makeGrass({ count: Math.round((land ? 52000 : 80000) * THIN), tile: 130, segments: lite ? 1 : 3, near: false, seed: 2, width: 0.075 * WIDE, cut: cut.tex }));
-  const sheet = lite ? new GroundSheet() : null; if (lite) { grass.forEach((g) => { g.renderOrder = 2; }); grounds.forEach((g) => { g.renderOrder = 5; }); if (water) water.renderOrder = 6; } // grass first: ground that it hides is then never painted
+  const sheet = new GroundSheet(); { grass.forEach((g) => { g.renderOrder = 2; }); grounds.forEach((g) => { g.renderOrder = 5; }); if (water) water.renderOrder = 6; } // grass first: ground that it hides is then never painted
   group.add(...grass); const full = grass.map((g) => g.geometry.instanceCount); scene.add(group);
 
   return {
@@ -475,7 +473,7 @@ export function makeWorld(scene, level) {
     update(dt) {
       const h = shared.uHero.value;
       for (const g of grounds) { g.position.set(Math.round(h.x / 2) * 2, 0, Math.round(h.z / 2) * 2); g.material.uniforms.uMiddle.value.set(g.position.x, g.position.z); }
-      if (water) { water.position.set(h.x, 0, h.z); water.renderOrder = (lite ? 5 : 0) + (shared.uTide.value > 0.5 ? -1 : 1); } // whichever hides the other is drawn first
+      if (water) { water.position.set(h.x, 0, h.z); water.renderOrder = 5 + (shared.uTide.value > 0.5 ? -1 : 1); } // whichever hides the other is drawn first
       nature.move?.(dt);
       cut.update(dt);
       clippings.update(dt);

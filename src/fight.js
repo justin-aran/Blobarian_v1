@@ -23,14 +23,16 @@ export class Fight {
     return this.body.grounded ? { L: 'l1', H: 'h1' } : { L: 'a1', H: 'star' };
   }
   still() { this.buf.L = this.buf.H = 0; } // forget what was pressed
-  cancel() { this.cur = null; this.drive = null; this.gulpT = -1; this.buf.L = this.buf.H = 0; }
+  // A finishing move broken off before it lands: the music must not wait for it
+  drop() { if (this.cur?.end && !this.hit) this.game.sound.music.callOff(); }
+  cancel() { this.drop(); this.cur = null; this.drive = null; this.gulpT = -1; this.buf.L = this.buf.H = 0; }
 
   dash(x, z) {
     this.cancel(); this.last = null; this.dashT = 0.19; this.sinceDash = 0; this.dir = { x, z }; this.chain = []; this.hero.person.sword.slip();
   }
   gulp() {
     if (this.gulpWait > 0 || this.gulpT >= 0) return false;
-    this.cur = null; this.drive = null; this.gulpT = 0; this.gulpWait = 0.62;
+    this.drop(); this.cur = null; this.drive = null; this.gulpT = 0; this.gulpWait = 0.62;
     return true;
   }
   // The gulp caught something: no recovery, and a counter is ready
