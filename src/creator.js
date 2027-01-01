@@ -12,7 +12,8 @@ export class Creator {
         <p class="who">Justin Jhon</p>
         <a href="https://github.com/justin-aran" target="_blank" rel="noopener noreferrer">github.com/justin-aran</a>
         <p class="note">Thank you for playing! I hope this hungry little blob made you smile.</p>
-        <a class="more" href="./credits.txt" target="_blank" rel="noopener">Sounds and fonts</a>`,
+        <a class="more" href="./credits.txt" target="_blank" rel="noopener">Sounds and fonts</a>
+        <p class="legal">&copy; 2026 Justin Jhon Aran. All rights reserved.</p>`,
       tray: '<button class="big">Close</button>',
     });
     ui.$('#wipe').before(e);

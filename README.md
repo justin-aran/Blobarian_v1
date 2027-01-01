@@ -127,6 +127,12 @@ npm run build
 | `src/touch.js` | Playing with your thumbs |
 | `src/music.js`, `src/haunt.js` | The band, and the thing that scares the band |
 
+## ⚖️ License and privacy
+
+© 2026 Justin Jhon Aran. All rights reserved. You are welcome to play it and to record or stream it, but please ask before copying, changing or re-uploading it. See [LICENSE](LICENSE) and [PRIVACY.md](PRIVACY.md).
+
+The game was built with the help of Claude, an AI model by Anthropic.
+
 ## 💛 Thank you
 
 - **Sounds:** CC0 packs by **rubberduck** and **wubitog** on [OpenGameArt](https://opengameart.org). The full list is in [`src/sounds/CREDITS.txt`](src/sounds/CREDITS.txt).

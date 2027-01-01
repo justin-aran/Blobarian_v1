@@ -459,6 +459,7 @@ html.touch #start .go-creator { font-size: 14px; padding: 5px 12px 8px; }
 #creator { z-index: 6; } #creator .board { width: min(480px, 90vw); }
 #creator p { margin: 0; } #creator .role { font-size: 18px; font-weight: 600; } #creator .who { font-size: 38px; font-weight: 700; color: var(--sun); line-height: 1.2; }
 #creator a { display: inline-block; margin: 4px 0; color: var(--cream); font-weight: 700; overflow-wrap: anywhere; }
+#creator .legal { margin-top: 10px; font-size: 13px; opacity: .8; }
 #creator .note { margin: 14px 0 10px; font-size: 19px; line-height: 1.35; font-weight: 600; text-wrap: balance; } #creator .more { font-size: 14px; }
 
 /* The finish window: the way home. On the last road it takes the place of the button that was hidden */
