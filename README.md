@@ -5,6 +5,7 @@
 # 🟠 Blobarian
 
 **Half blob. Half barbarian. Entirely hungry.**
+
 Aww a cute slime! Oh... It attacks? Help it's trying to it me!
 
 A wave-defence brawler that runs in your browser,<br>starring a slime who eats its enemies and fights with their tricks.
